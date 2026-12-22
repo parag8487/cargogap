@@ -26,7 +26,8 @@ _ROLES = (
     (Role.SALE, _pattern(r"\bsales? (?:agreement|contract)\b")),
 )
 _CARGO = _pattern(r"\bcargo ref(?:erence)?\.?:?\s*([A-Z]{1,6}-\d{1,8})")
-_PORT = _pattern(r"\bdischarge port:?\s*((?:port\s+)?[A-Z][\w'-]*(?:\s[A-Z][\w'-]*)*)")
+#: Case matters after the label: a port is a name, not whatever words come next.
+_PORT = re.compile(r"\b(?i:discharge port):?\s*([A-Z][\w'-]*(?:\s[A-Z][\w'-]*)*)")
 _ALLOWED = _pattern(
     r"\b(?:lay)?time allowed\b[^.]{0,40}?\b(\d+(?:\.\d+)?)\s*(?:running |consecutive )?hours"
 )
@@ -50,7 +51,7 @@ def read_terms(paragraphs: Sequence[Paragraph]) -> CandidateTerms:
     fields: dict[str, Any] = {}
     fields["role"] = _role(paragraphs)
     fields["cargo_ref"] = _first(paragraphs, _CARGO, str)
-    fields["discharge_port"] = _first(paragraphs, _PORT, _leading_capitalised)
+    fields["discharge_port"] = _first(paragraphs, _PORT, str)
     fields["allowed_hours"] = _first(paragraphs, _ALLOWED, Decimal)
     for paragraph, match in _matches(paragraphs, _RATE):
         fields["currency"] = _cite(match.group(1).upper(), paragraph, match)
@@ -110,16 +111,6 @@ def _first[T](
     for paragraph, match in _matches(paragraphs, pattern):
         return _cite(convert(match.group(1)), paragraph, match)
     return None
-
-
-def _leading_capitalised(text: str) -> str:
-    """Keep the leading run of capitalised words, which is how the port name ends."""
-    words = []
-    for word in text.split():
-        if not word[:1].isupper():
-            break
-        words.append(word)
-    return " ".join(words) or text
 
 
 def _cite[T](value: T, paragraph: Paragraph, match: re.Match[str]) -> Cited[T]:

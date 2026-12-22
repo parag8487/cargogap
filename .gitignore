@@ -9,7 +9,7 @@
 data/
 *.db
 *.sqlite3
-evaluation/results/
+backend/evaluation/results/
 
 # Python
 .venv/

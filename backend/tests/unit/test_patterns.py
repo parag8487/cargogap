@@ -93,3 +93,14 @@ def test_citations_that_do_not_match_the_page_are_dropped() -> None:
     assert verified.daily_rate is None
     assert verified.allowed_hours is None
     assert len(rejected) == 2
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "If the vessel is kept at the discharge port longer than 48 hours, you will pay.",
+        "All delay to the ship at the discharge port is for our account.",
+    ],
+)
+def test_ordinary_words_after_discharge_port_are_not_taken_for_its_name(text: str) -> None:
+    assert read_terms([Paragraph("p1.1", text)]).discharge_port is None
