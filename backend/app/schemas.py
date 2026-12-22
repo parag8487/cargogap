@@ -78,7 +78,8 @@ class FlagDismissal(Request):
 class TermsReview(Request):
     expected_revision: int
     document_id: uuid.UUID
-    candidate_id: uuid.UUID | None = None
+    #: The proposal or approved reading this review started from. Unchanged values keep its origin.
+    based_on_id: uuid.UUID | None = None
     values: TermValuesInput
     evidence: dict[str, uuid.UUID]
     rationale: Reason | None = None

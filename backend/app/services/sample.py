@@ -6,7 +6,7 @@ import uuid
 from pathlib import Path
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.domain.events import NorValidity
@@ -81,6 +81,8 @@ def load_sample(
     golden = fixtures / "golden"
     manifest = _Manifest.model_validate_json((golden / "reviewed-terms.json").read_bytes())
     seeder = Actor(_REVIEWER, actor.workspace)
+    # Held until the case is committed, so two requests cannot choose the same free name.
+    session.execute(select(func.pg_advisory_xact_lock(func.hashtext(actor.workspace))))
     case = create_case(
         session,
         seeder,

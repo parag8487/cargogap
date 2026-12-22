@@ -1,5 +1,7 @@
 """The seeded case: real files, real parsing, real database, engine-calculated figures."""
 
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -92,3 +94,13 @@ def test_state_survives_a_new_application_process(sample: CaseClient) -> None:
     settings: Settings = sample.http.app.state.settings  # type: ignore[attr-defined]
     with TestClient(create_app(settings)) as restarted:
         assert CaseClient(restarted, sample.id).detail() == sample.detail()
+
+
+def test_samples_loaded_at_the_same_moment_do_not_collide(client: TestClient) -> None:
+    with ThreadPoolExecutor(3) as pool:
+        responses = list(
+            pool.map(lambda _: client.post("/api/samples/golden?fresh=true"), range(3))
+        )
+
+    assert [response.status_code for response in responses] == [201, 201, 201]
+    assert len({response.json()["label"] for response in responses}) == 3

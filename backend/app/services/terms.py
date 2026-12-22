@@ -37,13 +37,14 @@ def approve_terms(
     document = get_document(session, case, review.document_id)
     if document.status is DocumentStatus.REJECTED:
         raise ConflictError("document_rejected", "This version was rejected.")
-    candidate = _candidate(session, document, review.candidate_id)
+    base = _starting_point(session, document, review.based_on_id)
     values = {
         name: value for name in TERM_FIELDS if (value := getattr(review.values, name)) is not None
     }
     _check_evidence(session, document, values, review.evidence)
 
-    proposed = {name: getattr(candidate, name) for name in TERM_FIELDS} if candidate else {}
+    proposed = {name: getattr(base, name) for name in TERM_FIELDS} if base else {}
+    origins = {item.field: item.origin for item in base.evidence} if base else {}
     unchanged = {name for name, value in values.items() if proposed.get(name) == value}
     corrected = {
         name for name in TERM_FIELDS if proposed.get(name) is not None and name not in unchanged
@@ -67,9 +68,9 @@ def approve_terms(
         case_id=case.id,
         document_id=document.id,
         sequence_no=next_sequence(session, document),
-        origin=candidate.origin if candidate else Origin.MANUAL,
+        origin=base.origin if base and unchanged else Origin.MANUAL,
         state=TermState.APPROVED,
-        extraction_run_id=candidate.extraction_run_id if candidate else None,
+        extraction_run_id=base.extraction_run_id if base else None,
         rationale=review.rationale,
         reviewed_by=actor.name,
         reviewed_at=now,
@@ -78,7 +79,7 @@ def approve_terms(
             TermEvidence(
                 field=name,
                 span_id=review.evidence[name],
-                origin=candidate.origin if candidate and name in unchanged else Origin.MANUAL,
+                origin=origins.get(name, Origin.MANUAL) if name in unchanged else Origin.MANUAL,
                 corrected=name in corrected,
             )
             for name in values
@@ -119,19 +120,20 @@ def next_sequence(session: Session, document: DocumentVersion) -> int:
     return session.scalars(query).one() + 1
 
 
-def _candidate(
-    session: Session, document: DocumentVersion, candidate_id: uuid.UUID | None
+def _starting_point(
+    session: Session, document: DocumentVersion, snapshot_id: uuid.UUID | None
 ) -> TermSnapshot | None:
-    if candidate_id is None:
+    """The reading the reviewer edited: a proposal, or the approved terms being corrected."""
+    if snapshot_id is None:
         return None
-    candidate = session.get(TermSnapshot, candidate_id)
+    snapshot = session.get(TermSnapshot, snapshot_id)
     if (
-        candidate is None
-        or candidate.document_id != document.id
-        or candidate.state is not TermState.CANDIDATE
+        snapshot is None
+        or snapshot.document_id != document.id
+        or snapshot.state is TermState.SUPERSEDED
     ):
-        raise InvalidInputError("candidate_not_found", "Those proposed terms are not available.")
-    return candidate
+        raise InvalidInputError("terms_not_found", "Those terms are no longer available.")
+    return snapshot
 
 
 def _check_evidence(

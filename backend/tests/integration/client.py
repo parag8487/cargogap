@@ -53,9 +53,9 @@ class CaseClient:
         )
 
     def approve_candidate(self, document_id: str, **overrides: Any) -> Response:
-        """Approve exactly what extraction proposed, unless a test overrides something."""
+        """Approve the latest reading as it stands, unless a test overrides something."""
         document = self.http.get(f"{self.url}/documents/{document_id}").json()
-        candidate = document["candidate"]
+        candidate = document["candidate"] or document["approved"]
         values = {k: v for k, v in candidate["values"].items() if v is not None}
         values.update(overrides.pop("values", {}))
         evidence = {k: v["span_id"] for k, v in candidate["evidence"].items()}
@@ -63,7 +63,7 @@ class CaseClient:
         body = {
             "expected_revision": self.revision,
             "document_id": document_id,
-            "candidate_id": candidate["id"],
+            "based_on_id": candidate["id"],
             "values": values,
             "evidence": evidence,
             **overrides,

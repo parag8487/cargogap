@@ -269,7 +269,7 @@ def test_only_one_of_two_simultaneous_approvals_wins(sample: CaseClient) -> None
     body = {
         "expected_revision": sample.revision,
         "document_id": sale["id"],
-        "candidate_id": candidate["id"],
+        "based_on_id": candidate["id"],
         "values": {k: v for k, v in candidate["values"].items() if v is not None},
         "evidence": {k: v["span_id"] for k, v in candidate["evidence"].items()},
     }
@@ -345,3 +345,35 @@ def test_clarification_can_be_requested_while_blocked(sample: CaseClient) -> Non
     )
 
     assert response.status_code == 201
+
+
+def test_an_approved_reading_replaces_the_older_proposal(sample: CaseClient) -> None:
+    sale = sample.documents("sale")[0]
+    sample.extract(sale["id"])
+    assert sample.documents("sale")[0]["candidate"] is not None
+
+    sample.approve_candidate(sale["id"])
+
+    assert sample.documents("sale")[0]["candidate"] is None
+
+
+def test_editing_one_approved_term_keeps_the_provenance_of_the_others(sample: CaseClient) -> None:
+    approved = sample.documents("sale")[0]["approved"]
+    values = {k: v for k, v in approved["values"].items() if v is not None}
+    response = sample.http.post(
+        f"{sample.url}/terms/review",
+        json={
+            "expected_revision": sample.revision,
+            "document_id": sample.documents("sale")[0]["id"],
+            "based_on_id": approved["id"],
+            "values": {**values, "allowed_hours": "48"},
+            "evidence": {k: v["span_id"] for k, v in approved["evidence"].items()},
+            "rationale": "Side letter agreed 48 hours.",
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    evidence = sample.documents("sale")[0]["approved"]["evidence"]
+    assert evidence["allowed_hours"]["origin"] == "manual"
+    assert evidence["allowed_hours"]["corrected"] is True
+    assert evidence["daily_rate"]["origin"] == "sample"

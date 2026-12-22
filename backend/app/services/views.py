@@ -177,7 +177,9 @@ def _document_view(
     operative: bool,
 ) -> DocumentView:
     approved = next((s for s in snapshots if s.state is TermState.APPROVED), None)
-    candidate = next((s for s in snapshots if s.state is TermState.CANDIDATE), None)
+    # Snapshots arrive newest first. A proposal older than the approved reading has been dealt with.
+    newest = snapshots[0] if snapshots else None
+    candidate = newest if newest and newest.state is TermState.CANDIDATE else None
     acceptance = acceptance_paragraph([span.text for span in document.spans])
     role = document.agreement.role
     computed = {
