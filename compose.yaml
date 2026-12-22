@@ -19,5 +19,25 @@ services:
       timeout: 3s
       retries: 30
 
+  # Throwaway database for the test suite: in memory, with durability switched off.
+  # Start it with: docker compose --profile test up -d --wait db-test
+  db-test:
+    image: postgres:17
+    profiles: ["test"]
+    command: ["-c", "fsync=off", "-c", "full_page_writes=off", "-c", "synchronous_commit=off"]
+    environment:
+      POSTGRES_USER: cargogap
+      POSTGRES_PASSWORD: cargogap-test
+      POSTGRES_DB: cargogap
+    ports:
+      - "127.0.0.1:${CARGOGAP_TEST_DB_PORT:-55433}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data:size=1g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cargogap -d cargogap"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
 volumes:
   db-data:

@@ -26,6 +26,7 @@ dev = [
     "mypy>=2.5.0",
     "pip-audit>=2.10.1",
     "pytest>=9.2.0",
+    "pytest-xdist>=3.9.0",
     "reportlab>=5.2.0",
     "ruff>=0.17.8",
 ]
@@ -37,7 +38,11 @@ extend-exclude = ["alembic/versions"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "UP", "B", "C4", "SIM", "RUF", "S", "PT", "DTZ", "RET", "ARG", "TID"]
-ignore = ["RUF001", "RUF002", "RUF003"]
+ignore = ["RUF001", "RUF002", "RUF003", "SIM905"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "tests", "fixtures", "evaluation"]
+known-third-party = ["alembic"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "ARG001"]
@@ -56,6 +61,7 @@ explicit_package_bases = true
 [[tool.mypy.overrides]]
 module = ["pymupdf.*", "reportlab.*"]
 ignore_missing_imports = true
+follow_imports = "skip"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
