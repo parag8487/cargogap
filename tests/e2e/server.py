@@ -1,6 +1,7 @@
 """Start the real application on an empty database for browser tests.
 
 The built interface, the API, Postgres and the PDF worker are all the shipped ones.
+Usage: server.py <port> [local|token|read-only]
 """
 
 import os
@@ -12,14 +13,17 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
 import uvicorn  # noqa: E402
+from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from sqlalchemy import create_engine, make_url, text  # noqa: E402
 
-from alembic import command  # noqa: E402
-from app.config import Settings  # noqa: E402
+from app.config import AuthMode, Settings  # noqa: E402
+from app.integrations.pdf import PdfLimits  # noqa: E402
+from app.integrations.storage import DocumentStore  # noqa: E402
 from app.main import create_app  # noqa: E402
+from app.services.actor import LOCAL_WORKSPACE, Actor  # noqa: E402
+from app.services.sample import load_sample  # noqa: E402
 
-DATABASE = "cargogap_e2e"
 SERVER = make_url(
     os.environ.get(
         "CARGOGAP_TEST_DATABASE_URL",
@@ -28,16 +32,17 @@ SERVER = make_url(
 )
 
 
-def main() -> None:
+def main(port: int, mode: str) -> None:
+    database = f"cargogap_e2e_{port}"
     if not (ROOT / "frontend" / "dist" / "index.html").is_file():
         sys.exit("Build the interface first: npm --prefix frontend run build")
     server = create_engine(SERVER, isolation_level="AUTOCOMMIT")
     with server.connect() as connection:
-        connection.execute(text(f"DROP DATABASE IF EXISTS {DATABASE} WITH (FORCE)"))
-        connection.execute(text(f"CREATE DATABASE {DATABASE}"))
+        connection.execute(text(f"DROP DATABASE IF EXISTS {database} WITH (FORCE)"))
+        connection.execute(text(f"CREATE DATABASE {database}"))
     server.dispose()
 
-    url = SERVER.set(database=DATABASE).render_as_string(hide_password=False)
+    url = SERVER.set(database=database).render_as_string(hide_password=False)
     migrations = Config(str(ROOT / "backend" / "alembic.ini"))
     migrations.attributes["database_url"] = url
     command.upgrade(migrations, "head")
@@ -50,14 +55,24 @@ def main() -> None:
             llm_provider=None,
             llm_model=None,
             llm_api_key=None,
+            read_only=mode == "read-only",
+            auth_mode=AuthMode.TOKEN if mode == "token" else AuthMode.LOCAL,
+            access_tokens="e2e-token=Dana Reviewer@desk",
         )
-        uvicorn.run(
-            create_app(settings),
-            host="127.0.0.1",
-            port=int(os.environ.get("CARGOGAP_E2E_PORT", "8011")),
-            log_level="warning",
-        )
+        app = create_app(settings)
+        if mode == "read-only":
+            # Nobody can load the sample through a read-only interface, so the operator does.
+            with app.state.session_factory() as session:
+                load_sample(
+                    session,
+                    DocumentStore(settings.data_dir),
+                    PdfLimits(settings.max_pdf_pages, settings.pdf_timeout_seconds),
+                    settings.max_upload_bytes,
+                    Actor(settings.reviewer_name, LOCAL_WORKSPACE),
+                    settings.fixtures_dir,
+                )
+        uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 
 
 if __name__ == "__main__":
-    main()
+    main(int(sys.argv[1]), sys.argv[2] if len(sys.argv) > 2 else "local")

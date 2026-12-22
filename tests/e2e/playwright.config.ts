@@ -1,7 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const port = process.env["CARGOGAP_E2E_PORT"] ?? "8011";
-const baseURL = `http://127.0.0.1:${port}`;
+import { SERVERS } from "./servers";
 
 export default defineConfig({
   testDir: ".",
@@ -13,20 +12,17 @@ export default defineConfig({
   reporter: [["list"]],
   timeout: 45_000,
   expect: { timeout: 10_000 },
-  use: { baseURL, trace: "retain-on-failure" },
+  use: { baseURL: SERVERS.local.url, trace: "retain-on-failure" },
   projects: [
     {
       name: "desktop",
-      use: {
-        ...devices["Desktop Chrome"],
-        viewport: { width: 1440, height: 900 },
-      },
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
   ],
-  webServer: {
-    command: "uv run --project ../../backend python server.py",
-    url: `${baseURL}/api/health`,
+  webServer: Object.values(SERVERS).map(({ url, port, mode }) => ({
+    command: `uv run --project ../../backend python server.py ${port} ${mode}`,
+    url: `${url}/api/health`,
     timeout: 90_000,
     reuseExistingServer: false,
-  },
+  })),
 });
