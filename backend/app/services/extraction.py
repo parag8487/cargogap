@@ -100,10 +100,13 @@ def extract(
             if live and method is Origin.MODEL
             else Reading(read_terms(paragraphs))
         )
-    except AppError as error:
+    except Exception as error:
         run.status = RunStatus.FAILED
         run.elapsed_ms = _elapsed_ms(started)
-        run.error_code, run.error_message = error.code, error.message
+        if isinstance(error, AppError):
+            run.error_code, run.error_message = error.code, error.message
+        else:
+            run.error_code, run.error_message = "internal_error", "The run stopped unexpectedly."
         session.commit()
         raise
     run.elapsed_ms = _elapsed_ms(started)

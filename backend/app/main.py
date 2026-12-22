@@ -15,11 +15,12 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.routes import router
-from app.config import Settings, get_settings
+from app.config import AuthMode, Settings, get_settings
 from app.errors import AppError, FieldProblem
 from app.integrations.storage import DocumentStore, StorageError
 from app.logs import configure_logging
 from app.persistence.session import SessionFactory, build_engine, build_session_factory
+from app.services.actor import parse_tokens
 from app.services.extraction import LiveReader
 
 logger = logging.getLogger("cargogap.http")
@@ -35,11 +36,15 @@ _SECURITY_HEADERS = {
     "Cross-Origin-Resource-Policy": "same-origin",
 }
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+#: Room for the multipart fields that travel with a file.
+_FORM_OVERHEAD_BYTES = 64 * 1024
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging()
+    if settings.auth_mode is AuthMode.TOKEN:
+        parse_tokens(settings.access_tokens.get_secret_value())
     engine = build_engine(settings.database_url)
 
     @asynccontextmanager
@@ -109,16 +114,11 @@ def _serve_frontend(app: FastAPI, settings: Settings) -> None:
 async def _guard_and_log(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
-    """Refuse cross-site writes, add security headers and log the outcome."""
+    """Refuse unsafe writes early, add security headers and log the outcome."""
     request_id = uuid.uuid4().hex[:12]
     started = time.perf_counter()
-    site = request.headers.get("sec-fetch-site", "same-origin")
-    if request.method not in _SAFE_METHODS and site not in ("same-origin", "none"):
-        response: Response = error_response(
-            403, "cross_site_request", "Requests from other sites are not accepted."
-        )
-    else:
-        response = await call_next(request)
+    refusal = None if request.method in _SAFE_METHODS else _refuse_write(request)
+    response = refusal or await call_next(request)
     if not request.url.path.startswith("/api/docs"):
         for name, value in _SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
@@ -134,6 +134,22 @@ async def _guard_and_log(
         },
     )
     return response
+
+
+def _refuse_write(request: Request) -> Response | None:
+    """Turn away cross-site and oversized writes using only their headers."""
+    site = request.headers.get("sec-fetch-site", "same-origin")
+    if site not in ("same-origin", "none"):
+        return error_response(
+            403, "cross_site_request", "Requests from other sites are not accepted."
+        )
+    length = request.headers.get("content-length", "")
+    if "transfer-encoding" in request.headers or (length and not length.isdigit()):
+        return error_response(411, "length_required", "Send the size of the request body.")
+    settings: Settings = request.app.state.settings
+    if length and int(length) > settings.max_upload_bytes + _FORM_OVERHEAD_BYTES:
+        return error_response(413, "file_too_large", "The request is larger than the limit.")
+    return None
 
 
 def error_response(

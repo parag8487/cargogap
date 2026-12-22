@@ -87,3 +87,25 @@ def test_responses_carry_security_headers(client: TestClient) -> None:
 
     assert "default-src 'self'" in headers["content-security-policy"]
     assert headers["x-content-type-options"] == "nosniff"
+
+
+def test_a_malformed_token_list_stops_the_application_from_starting(tmp_path: Path) -> None:
+    settings = settings_for(
+        TEST_DATABASE, tmp_path, auth_mode=AuthMode.TOKEN, access_tokens="alpha-token"
+    )
+
+    with pytest.raises(ValueError, match="token=name@workspace"):
+        create_app(settings)
+
+
+def test_a_huge_body_is_refused_before_it_is_read(sample: CaseClient) -> None:
+    def body() -> Iterator[bytes]:
+        yield b"0" * 1024
+
+    declared = sample.http.post(
+        f"{sample.url}/documents", content=b"", headers={"Content-Length": str(10**10)}
+    )
+    undeclared = sample.http.post(f"{sample.url}/documents", content=body())
+
+    assert declared.status_code == 413
+    assert undeclared.status_code == 411

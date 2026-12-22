@@ -228,3 +228,13 @@ def test_a_stale_result_is_not_narrated(sample: CaseClient) -> None:
     sample.use_events("alternates/sof-start-t12.csv")
 
     assert explain(sample).status_code == 409
+
+
+def test_an_unexpected_failure_does_not_leave_the_run_open(sample: CaseClient) -> None:
+    use_model(sample, failing(RuntimeError("a bug, not a provider problem")))
+
+    with pytest.raises(RuntimeError):
+        sample.extract(sale_id(sample), "model")
+
+    run = sample.documents("sale")[0]["last_run"]
+    assert (run["status"], run["error_code"]) == ("failed", "internal_error")

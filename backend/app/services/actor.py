@@ -24,13 +24,14 @@ def authenticate(settings: Settings, authorization: str | None) -> Actor:
         return Actor(settings.reviewer_name, LOCAL_WORKSPACE)
     scheme, _, presented = (authorization or "").partition(" ")
     if scheme.lower() == "bearer":
-        for token, actor in _parse_tokens(settings.access_tokens.get_secret_value()):
+        for token, actor in parse_tokens(settings.access_tokens.get_secret_value()):
             if hmac.compare_digest(token.encode(), presented.strip().encode()):
                 return actor
     raise UnauthenticatedError("unauthenticated", "A valid access token is required.")
 
 
-def _parse_tokens(raw: str) -> list[tuple[str, Actor]]:
+def parse_tokens(raw: str) -> list[tuple[str, Actor]]:
+    """Read the configured reviewers. Raises ``ValueError`` when an entry is incomplete."""
     entries = []
     for entry in filter(None, (part.strip() for part in raw.split(";"))):
         token, _, identity = entry.partition("=")
