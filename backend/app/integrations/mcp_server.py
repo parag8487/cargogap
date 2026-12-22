@@ -123,7 +123,7 @@ def build_case_server(
     tools: Collection[str] = CASE_TOOLS,
 ) -> MCPServer[Any]:
     """Create a server that exposes only the named tools for only this case."""
-    server: MCPServer[Any] = MCPServer("cargogap-case")
+    server: MCPServer[Any] = MCPServer("cargogap-case", log_level=None)
     implementation = CaseTools(sessions, actor, case_id)
     for name in CASE_TOOLS:
         if name in tools:
