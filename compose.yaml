@@ -3,6 +3,28 @@
 name: cargogap
 
 services:
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CARGOGAP_DATABASE_URL: postgresql+psycopg://cargogap:${CARGOGAP_DB_PASSWORD:-cargogap-local}@db:5432/cargogap
+      CARGOGAP_DATA_DIR: /data
+    ports:
+      - "127.0.0.1:${CARGOGAP_PORT:-8000}:8000"
+    volumes:
+      - app-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1500m
+
   db:
     image: postgres:17
     environment:
@@ -40,4 +62,5 @@ services:
       retries: 30
 
 volumes:
+  app-data:
   db-data:
