@@ -1,0 +1,57 @@
+import { CircleAlert, Info, TriangleAlert } from "lucide-react";
+import type { ReactNode } from "react";
+
+import { ApiError } from "../api/client";
+import { cx } from "../lib/cx";
+
+type Tone = "info" | "warn" | "bad";
+
+const STYLES = {
+  info: { box: "border-line bg-sunken text-ink", icon: Info, tint: "text-ink-3" },
+  warn: { box: "border-warn-line bg-warn-soft text-ink", icon: TriangleAlert, tint: "text-warn" },
+  bad: { box: "border-bad-line bg-bad-soft text-ink", icon: CircleAlert, tint: "text-bad" },
+} as const;
+
+interface NoticeProps {
+  tone: Tone;
+  title?: string;
+  children?: ReactNode;
+  action?: ReactNode;
+  className?: string;
+}
+
+export function Notice({ tone, title, children, action, className }: NoticeProps) {
+  const { box, icon: Icon, tint } = STYLES[tone];
+  return (
+    <div
+      role={tone === "bad" ? "alert" : "status"}
+      className={cx("flex gap-2.5 rounded-sm border px-3 py-2 text-sm", box, className)}
+    >
+      <Icon aria-hidden className={cx("mt-0.5 size-4 shrink-0", tint)} />
+      <div className="min-w-0 flex-1">
+        {title && <p className="font-medium">{title}</p>}
+        {children}
+      </div>
+      {action && <div className="shrink-0 self-center">{action}</div>}
+    </div>
+  );
+}
+
+/** Show a failed request, including which fields to fix. */
+export function ErrorNotice({ error, action }: { error: Error | null; action?: ReactNode }) {
+  if (!error) return null;
+  const fields = error instanceof ApiError ? error.fields : [];
+  return (
+    <Notice tone="bad" title={error.message} action={action}>
+      {fields.length > 0 && (
+        <ul className="mt-0.5 text-ink-2">
+          {fields.map((problem) => (
+            <li key={`${problem.field}-${problem.message}`}>
+              {problem.field.replaceAll("_", " ")}: {problem.message}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Notice>
+  );
+}

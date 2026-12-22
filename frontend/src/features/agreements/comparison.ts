@@ -1,0 +1,63 @@
+/** Which rows of the agreement comparison differ, and how a start rule reads. */
+
+import type { Agreement } from "../../api/schema";
+import { formatHours } from "../../lib/format";
+
+export type ComparedRow = "rate" | "time" | "start";
+type Operative = Agreement["operative"];
+
+export function describeStartRule(terms: Operative): string[] {
+  const delay = terms.nor_delay_hours?.value;
+  const late = terms.late_nor_delay_hours?.value;
+  if (terms.start_rule?.value === "nor_delay_or_discharge" && delay) {
+    return [`NOR + ${formatHours(delay)}, or discharge if earlier`];
+  }
+  if (terms.start_rule?.value === "idd_conditional" && delay && late) {
+    return [
+      `In window: NOR + ${formatHours(delay)}`,
+      `Late: NOR + ${formatHours(late)}`,
+      "Discharge if earlier",
+    ];
+  }
+  return [];
+}
+
+/**
+ * Compare the charter with the sale. A side that is unreviewed or does not apply is not a
+ * mismatch: it is a different problem, and the interface reports it separately.
+ */
+export function mismatchedRows(charter: Agreement, sale: Agreement): Set<ComparedRow> {
+  const left = charter.operative;
+  const right = sale.operative;
+  const rows = new Set<ComparedRow>();
+  if (left.applicability?.value !== "applicable" || right.applicability?.value !== "applicable") {
+    return rows;
+  }
+  if (differs(left.daily_rate?.value, right.daily_rate?.value)) rows.add("rate");
+  if (differs(left.allowed_hours?.value, right.allowed_hours?.value)) rows.add("time");
+  const leftDelays = delays(left);
+  const rightDelays = delays(right);
+  if (
+    leftDelays &&
+    rightDelays &&
+    (leftDelays.inWindow !== rightDelays.inWindow || leftDelays.late !== rightDelays.late)
+  ) {
+    rows.add("start");
+  }
+  return rows;
+}
+
+/** The delay on each branch. A fixed delay is the same whether or not NOR met the window. */
+function delays(terms: Operative): { inWindow: number; late: number } | null {
+  const delay = terms.nor_delay_hours?.value;
+  if (!terms.start_rule || !delay) return null;
+  if (terms.start_rule.value === "nor_delay_or_discharge") {
+    return { inWindow: Number(delay), late: Number(delay) };
+  }
+  const late = terms.late_nor_delay_hours?.value;
+  return late ? { inWindow: Number(delay), late: Number(late) } : null;
+}
+
+function differs(left: string | undefined, right: string | undefined): boolean {
+  return left !== undefined && right !== undefined && Number(left) !== Number(right);
+}

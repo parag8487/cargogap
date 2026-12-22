@@ -1,0 +1,270 @@
+import { Crosshair, Quote as QuoteIcon } from "lucide-react";
+import { useState, type SubmitEvent } from "react";
+
+import { ApiError } from "../../api/client";
+import { useReviewTerms } from "../../api/queries";
+import type { CaseDetail, DocumentDetail, Role, Snapshot, Span, TermField } from "../../api/schema";
+import { termFieldSchema } from "../../api/schema";
+import { Button } from "../../components/Button";
+import { SelectField, TextAreaField, TextField } from "../../components/fields";
+import { ErrorNotice } from "../../components/Notice";
+import { cx } from "../../lib/cx";
+import { APPLICABILITY_LABELS, FIELD_LABELS, START_RULE_LABELS } from "../../lib/labels";
+import type { Picking } from "./DocumentReview";
+import { FlagList } from "./FlagList";
+
+type Draft = Partial<Record<TermField, string>>;
+
+const COMMERCIAL: TermField[] = [
+  "currency",
+  "daily_rate",
+  "allowed_hours",
+  "start_rule",
+  "nor_delay_hours",
+  "late_nor_delay_hours",
+];
+
+function fieldsFor(role: Role, values: Draft): TermField[] {
+  const scope: TermField[] = ["applicability", "cargo_ref", "discharge_port"];
+  if (role === "purchase" && values.applicability !== "applicable") return scope;
+  return [...scope, ...COMMERCIAL].filter(
+    (field) => field !== "late_nor_delay_hours" || values.start_rule === "idd_conditional",
+  );
+}
+
+function valuesOf(snapshot: Snapshot | null): Draft {
+  const draft: Draft = {};
+  for (const field of termFieldSchema.options) {
+    const value = snapshot?.values[field];
+    if (value != null) draft[field] = value.replace(/^(\d+)\.00$/, "$1");
+  }
+  return draft;
+}
+
+function citationsOf(snapshot: Snapshot | null): Draft {
+  const draft: Draft = {};
+  for (const field of termFieldSchema.options) {
+    const evidence = snapshot?.evidence[field];
+    if (evidence) draft[field] = evidence.span_id;
+  }
+  return draft;
+}
+
+interface TermsFormProps {
+  detail: CaseDetail;
+  document: DocumentDetail;
+  readOnly: boolean;
+  onShow: (spanId: string) => void;
+  onPick: (picking: Picking | null) => void;
+}
+
+export function TermsForm({ detail, document, readOnly, onShow, onPick }: TermsFormProps) {
+  const review = useReviewTerms(detail.id);
+  const source = document.candidate ?? document.approved;
+  const [values, setValues] = useState<Draft>(() => valuesOf(source));
+  const [citations, setCitations] = useState<Draft>(() => citationsOf(source));
+  const [rationale, setRationale] = useState("");
+  const [dismissals, setDismissals] = useState<Record<string, string>>({});
+
+  const fields = fieldsFor(document.role, values);
+  const starting = valuesOf(source);
+  const stated = fields.filter((field) => values[field]?.trim());
+  const byHand = stated.filter((field) => values[field]?.trim() !== starting[field]);
+  const uncited = stated.filter((field) => !citations[field]);
+  const needsReason =
+    byHand.length > 0 ||
+    termFieldSchema.options.some((field) => starting[field] && !values[field]?.trim());
+  const recited = stated.some((field) => citations[field] !== citationsOf(source)[field]);
+  const settled = Object.values(dismissals).some((reason) => reason.trim() !== "");
+  const alreadyApproved = source !== null && source.state === "approved";
+  const unchanged = alreadyApproved && !needsReason && !recited && !settled;
+  const problems = review.error instanceof ApiError ? review.error.fields : [];
+
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    onPick(null);
+    const chosen = (draft: Draft): Draft =>
+      Object.fromEntries(
+        stated.flatMap((field) => (draft[field] ? [[field, draft[field].trim()]] : [])),
+      );
+    review.mutate({
+      expected_revision: detail.revision,
+      document_id: document.id,
+      based_on_id: source?.id ?? null,
+      values: chosen(values),
+      evidence: chosen(citations),
+      rationale: rationale.trim() || null,
+      dismissed_flags: Object.entries(dismissals).flatMap(([flag_id, reason]) =>
+        reason.trim() ? [{ flag_id, reason: reason.trim() }] : [],
+      ),
+    });
+  }
+
+  if (document.status === "rejected") {
+    return (
+      <p className="p-4 text-sm text-ink-2">
+        This version was rejected, so its terms cannot be approved.
+      </p>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} aria-labelledby="terms-heading" className="space-y-4 p-4">
+      <div>
+        <h2 id="terms-heading" className="text-base font-semibold">
+          Terms
+        </h2>
+        <p className="text-sm text-ink-2">
+          {document.kind === "amendment"
+            ? "Enter only what this amendment changes. Leave everything else empty."
+            : "Leave a term empty if the document does not state it."}
+        </p>
+      </div>
+      <div className="space-y-3">
+        {fields.map((field) => (
+          <TermRow
+            key={field}
+            field={field}
+            value={values[field] ?? ""}
+            span={document.spans.find((span) => span.id === citations[field])}
+            changed={source !== null && byHand.includes(field)}
+            error={problems.find((problem) => problem.field === field)?.message}
+            onValue={(value) => {
+              setValues({ ...values, [field]: value });
+            }}
+            onShow={onShow}
+            onPick={() => {
+              onPick({
+                target: field,
+                apply: (span) => {
+                  setCitations((current) => ({ ...current, [field]: span.id }));
+                },
+              });
+            }}
+          />
+        ))}
+      </div>
+      <FlagList
+        flags={document.flags}
+        reasons={dismissals}
+        onReason={(flagId, reason) => {
+          setDismissals({ ...dismissals, [flagId]: reason });
+        }}
+        onShow={onShow}
+      />
+      <TextAreaField
+        label={needsReason ? "Reason for your entries" : "Comment (optional)"}
+        value={rationale}
+        required={needsReason}
+        minLength={3}
+        maxLength={2000}
+        error={problems.find((problem) => problem.field === "rationale")?.message}
+        hint={
+          needsReason
+            ? "Kept with the approval because you entered or changed a value by hand."
+            : undefined
+        }
+        onChange={(event) => {
+          setRationale(event.target.value);
+        }}
+      />
+      <ErrorNotice error={review.error} />
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="submit"
+          tone="primary"
+          busy={review.isPending}
+          disabled={readOnly || unchanged || stated.length === 0 || uncited.length > 0}
+        >
+          {alreadyApproved ? "Approve changes" : "Approve terms"}
+        </Button>
+        <p role="status" className="text-sm text-ink-2">
+          {unchanged && `Approved by ${source.reviewed_by ?? "a reviewer"}.`}
+          {stated.length === 0 && "Enter or propose at least one term."}
+          {uncited.length > 0 &&
+            `${uncited.length} ${uncited.length === 1 ? "value needs" : "values need"} a citation.`}
+        </p>
+      </div>
+    </form>
+  );
+}
+
+interface TermRowProps {
+  field: TermField;
+  value: string;
+  span: Span | undefined;
+  changed: boolean;
+  error: string | undefined;
+  onValue: (value: string) => void;
+  onShow: (spanId: string) => void;
+  onPick: () => void;
+}
+
+function TermRow({ field, value, span, changed, error, onValue, onShow, onPick }: TermRowProps) {
+  const label = `${FIELD_LABELS[field]}${changed ? ", changed" : ""}`;
+  return (
+    <div>
+      {field === "applicability" || field === "start_rule" ? (
+        <SelectField
+          label={label}
+          value={value}
+          error={error}
+          onChange={(event) => {
+            onValue(event.target.value);
+          }}
+        >
+          <option value="">Not stated</option>
+          {Object.entries(field === "applicability" ? APPLICABILITY_LABELS : START_RULE_LABELS).map(
+            ([key, text]) => (
+              <option key={key} value={key}>
+                {text}
+              </option>
+            ),
+          )}
+        </SelectField>
+      ) : (
+        <TextField
+          label={label}
+          value={value}
+          error={error}
+          inputMode={/hours|rate/.test(field) ? "decimal" : "text"}
+          placeholder="Not stated"
+          onChange={(event) => {
+            onValue(event.target.value);
+          }}
+        />
+      )}
+      {(value.trim() || span) && (
+        <div className="mt-1 flex items-start gap-1 text-xs">
+          {span ? (
+            <button
+              type="button"
+              onClick={() => {
+                onShow(span.id);
+              }}
+              className="flex min-w-0 flex-1 items-start gap-1.5 rounded-sm py-0.5 text-left text-ink-2 hover:text-ink"
+            >
+              <QuoteIcon aria-hidden className="mt-0.5 size-3 shrink-0 text-accent" />
+              <span className="line-clamp-2">
+                <span className="font-medium text-accent">{span.ref}</span> {span.text}
+              </span>
+            </button>
+          ) : (
+            <span className="flex-1 py-0.5 text-warn">No paragraph cited yet.</span>
+          )}
+          <button
+            type="button"
+            onClick={onPick}
+            className={cx(
+              "flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 font-medium text-accent hover:bg-accent-soft",
+            )}
+          >
+            <Crosshair aria-hidden className="size-3" />
+            {span ? "Change" : "Cite"}
+            <span className="sr-only"> evidence for {FIELD_LABELS[field]}</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

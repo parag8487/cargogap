@@ -1,0 +1,247 @@
+import { EqualNot } from "lucide-react";
+import type { ReactNode } from "react";
+
+import type { Agreement, Role, TermField } from "../../api/schema";
+import { cx } from "../../lib/cx";
+import { formatHours, formatRate } from "../../lib/format";
+import { APPLICABILITY_LABELS, ORIGIN_LABELS, ROLE_LABELS } from "../../lib/labels";
+import type { Applicability } from "../../api/schema";
+import { describeStartRule, mismatchedRows, type ComparedRow } from "./comparison";
+import type { Selection } from "./EvidencePanel";
+
+interface MatrixRow {
+  key: string;
+  label: string;
+  field: TermField;
+  compared?: ComparedRow;
+  /** Rows that only mean something when demurrage applies under the agreement. */
+  conditional?: boolean;
+  render: (agreement: Agreement) => ReactNode;
+}
+
+const ROWS: MatrixRow[] = [
+  {
+    key: "applicability",
+    label: "Discharge demurrage",
+    field: "applicability",
+    render: ({ operative }) => {
+      const value = operative.applicability?.value;
+      return value && value in APPLICABILITY_LABELS
+        ? APPLICABILITY_LABELS[value as Applicability]
+        : null;
+    },
+  },
+  {
+    key: "rate",
+    label: "Rate",
+    field: "daily_rate",
+    compared: "rate",
+    conditional: true,
+    render: ({ operative }) =>
+      operative.daily_rate && operative.currency
+        ? `${operative.currency.value} ${formatRate(operative.daily_rate.value)} per day`
+        : null,
+  },
+  {
+    key: "time",
+    label: "Allowed time",
+    field: "allowed_hours",
+    compared: "time",
+    conditional: true,
+    render: ({ operative }) =>
+      operative.allowed_hours ? formatHours(operative.allowed_hours.value) : null,
+  },
+  {
+    key: "start",
+    label: "Clock starts at",
+    field: "start_rule",
+    compared: "start",
+    conditional: true,
+    render: ({ operative }) => {
+      const lines = describeStartRule(operative);
+      return lines.length > 0
+        ? lines.map((line) => (
+            <span key={line} className="block">
+              {line}
+            </span>
+          ))
+        : null;
+    },
+  },
+];
+
+interface ComparisonMatrixProps {
+  agreements: Agreement[];
+  selection: Selection | null;
+  onSelect: (selection: Selection) => void;
+}
+
+export function ComparisonMatrix({ agreements, selection, onSelect }: ComparisonMatrixProps) {
+  const charter = agreements.find((item) => item.role === "charter");
+  const sale = agreements.find((item) => item.role === "sale");
+  const mismatches = charter && sale ? mismatchedRows(charter, sale) : new Set<ComparedRow>();
+
+  return (
+    <section aria-labelledby="matrix-heading" className="px-4 py-4">
+      <h2 id="matrix-heading" className="text-base font-semibold">
+        What each agreement says
+      </h2>
+      <p className="text-sm text-ink-2">
+        {mismatches.size === 0
+          ? "The reviewed charter and sale terms do not differ. Select a term to see its evidence."
+          : "Marked terms differ between the charter and the sale. Select a term to see its evidence."}
+      </p>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full min-w-2xl table-fixed border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-line-strong text-left align-bottom">
+              <th scope="col" className="w-36 py-2 pr-3 font-medium text-ink-2">
+                Term
+              </th>
+              {agreements.map((agreement) => (
+                <th key={agreement.role} scope="col" className="px-2.5 py-2 font-semibold">
+                  {ROLE_LABELS[agreement.role]}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {ROWS.map((row) => (
+              <tr key={row.key} className="border-b border-line align-top">
+                <th scope="row" className="py-2 pr-3 text-left font-normal text-ink-2">
+                  {row.label}
+                </th>
+                {agreements.map((agreement) => (
+                  <TermCell
+                    key={agreement.role}
+                    row={row}
+                    agreement={agreement}
+                    mismatch={
+                      row.compared !== undefined &&
+                      agreement.role !== "purchase" &&
+                      mismatches.has(row.compared)
+                    }
+                    selected={selection?.role === agreement.role && selection.field === row.field}
+                    onSelect={onSelect}
+                  />
+                ))}
+              </tr>
+            ))}
+            <tr className="border-b border-line align-top">
+              <th scope="row" className="py-2 pr-3 text-left font-normal text-ink-2">
+                Version in force
+              </th>
+              {agreements.map((agreement) => (
+                <td key={agreement.role} className="px-2.5 py-2">
+                  <VersionsInForce agreement={agreement} />
+                </td>
+              ))}
+            </tr>
+            <tr className="align-top">
+              <th scope="row" className="py-2 pr-3 text-left font-normal text-ink-2">
+                Evidence
+              </th>
+              {agreements.map((agreement) => (
+                <td key={agreement.role} className="px-2.5 py-2">
+                  <EvidenceStatus agreement={agreement} />
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+interface TermCellProps {
+  row: MatrixRow;
+  agreement: Agreement;
+  mismatch: boolean;
+  selected: boolean;
+  onSelect: (selection: { role: Role; field: TermField }) => void;
+}
+
+function TermCell({ row, agreement, mismatch, selected, onSelect }: TermCellProps) {
+  const applies = agreement.operative.applicability?.value;
+  if (row.conditional && applies === "not_applicable") {
+    return (
+      <td className="px-2.5 py-2 text-ink-3">
+        <span aria-hidden>–</span>
+        <span className="sr-only">Not relevant, demurrage does not apply</span>
+      </td>
+    );
+  }
+  const value = row.render(agreement);
+  if (value === null) return <td className="px-2.5 py-2 text-warn">Not reviewed</td>;
+  const evidence = agreement.operative[row.field]?.evidence;
+
+  return (
+    <td className={cx("h-px p-0", mismatch && "bg-bad-soft")}>
+      <button
+        type="button"
+        aria-pressed={selected}
+        onClick={() => {
+          onSelect({ role: agreement.role, field: row.field });
+        }}
+        className={cx(
+          "block h-full w-full border-l-2 px-2 py-2 text-left -outline-offset-2 transition-colors duration-100",
+          mismatch ? "border-bad" : "border-transparent",
+          selected ? "ring-2 ring-accent ring-inset" : !mismatch && "hover:bg-sunken",
+        )}
+      >
+        <span className="font-medium">{value}</span>
+        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs">
+          {mismatch && (
+            <span className="inline-flex items-center gap-1 font-medium text-bad">
+              <EqualNot aria-hidden className="size-3" />
+              Differs
+            </span>
+          )}
+          {evidence && <span className="text-accent">{evidence.ref}</span>}
+        </span>
+      </button>
+    </td>
+  );
+}
+
+function VersionsInForce({ agreement }: { agreement: Agreement }) {
+  const inForce = agreement.documents.filter((document) => document.operative);
+  const waiting = agreement.documents.filter((document) => document.status === "draft");
+  return (
+    <>
+      {inForce.length === 0 ? (
+        <p className="text-warn">None accepted</p>
+      ) : (
+        inForce.map((document) => (
+          <p key={document.id} className="font-medium">
+            {document.label}
+          </p>
+        ))
+      )}
+      {waiting.map((document) => (
+        <p key={document.id} className="text-xs text-warn">
+          {document.label}: not accepted, no effect
+        </p>
+      ))}
+    </>
+  );
+}
+
+function EvidenceStatus({ agreement }: { agreement: Agreement }) {
+  const terms = Object.values(agreement.operative);
+  if (terms.length === 0) return <p className="text-warn">No reviewed terms</p>;
+  const cited = terms.filter((term) => term.evidence !== null);
+  const origins = new Set(cited.map((term) => term.evidence?.origin));
+  const [only] = origins;
+  return (
+    <>
+      <p>
+        {cited.length} of {terms.length} terms cited
+      </p>
+      <p className="text-xs text-ink-3">
+        {origins.size === 1 && only ? ORIGIN_LABELS[only] : "Several sources, all reviewed"}
+      </p>
+    </>
+  );
+}

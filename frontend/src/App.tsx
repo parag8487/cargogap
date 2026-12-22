@@ -1,0 +1,101 @@
+import { useQueryClient } from "@tanstack/react-query";
+
+import { ApiError } from "./api/client";
+import { useCapabilities, useCase, useCases } from "./api/queries";
+import type { Capabilities, CaseSummary } from "./api/schema";
+import { Button } from "./components/Button";
+import { ErrorNotice } from "./components/Notice";
+import { DocumentReview } from "./features/agreements/DocumentReview";
+import { AppHeader } from "./features/cases/AppHeader";
+import { StartScreen } from "./features/cases/StartScreen";
+import { TokenGate } from "./features/cases/TokenGate";
+import { Workspace } from "./features/cases/Workspace";
+import { WorkspaceSkeleton } from "./features/cases/WorkspaceSkeleton";
+import { useUrlState } from "./lib/use-url-state";
+
+export function App() {
+  const capabilities = useCapabilities();
+  const cases = useCases();
+  const client = useQueryClient();
+
+  const unauthenticated = [capabilities.error, cases.error].some(
+    (error) => error instanceof ApiError && error.status === 401,
+  );
+  if (unauthenticated) return <TokenGate onToken={() => void client.resetQueries()} />;
+
+  const failure = capabilities.error ?? cases.error;
+  if (failure) {
+    return (
+      <main className="mx-auto max-w-xl p-6">
+        <ErrorNotice
+          error={failure}
+          action={<Button onClick={() => void client.resetQueries()}>Retry</Button>}
+        />
+      </main>
+    );
+  }
+  if (!capabilities.data || !cases.data) return <WorkspaceSkeleton />;
+  return <Shell capabilities={capabilities.data} cases={cases.data} />;
+}
+
+function Shell({ capabilities, cases }: { capabilities: Capabilities; cases: CaseSummary[] }) {
+  const [url, navigate] = useUrlState();
+  const open = (caseId: string) => {
+    navigate({ caseId, documentId: null, view: "comparison" });
+  };
+  const caseId = url.caseId ?? cases[0]?.id ?? null;
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <AppHeader capabilities={capabilities} cases={cases} caseId={caseId} onOpen={open} />
+      {caseId ? (
+        <CaseScreen key={caseId} caseId={caseId} capabilities={capabilities} />
+      ) : (
+        <StartScreen capabilities={capabilities} onOpen={open} />
+      )}
+    </div>
+  );
+}
+
+function CaseScreen({ caseId, capabilities }: { caseId: string; capabilities: Capabilities }) {
+  const [url, navigate] = useUrlState();
+  const detail = useCase(caseId);
+
+  if (detail.error && !detail.data) {
+    return (
+      <main className="mx-auto w-full max-w-xl p-6">
+        <ErrorNotice
+          error={detail.error}
+          action={<Button onClick={() => void detail.refetch()}>Retry</Button>}
+        />
+      </main>
+    );
+  }
+  if (!detail.data) return <WorkspaceSkeleton />;
+  if (url.documentId) {
+    return (
+      <DocumentReview
+        key={url.documentId}
+        detail={detail.data}
+        documentId={url.documentId}
+        capabilities={capabilities}
+        onClose={() => {
+          navigate({ documentId: null });
+        }}
+      />
+    );
+  }
+  return (
+    <Workspace
+      detail={detail.data}
+      capabilities={capabilities}
+      view={url.view}
+      onView={(view) => {
+        navigate({ view });
+      }}
+      onDocument={(documentId) => {
+        navigate({ documentId });
+      }}
+    />
+  );
+}

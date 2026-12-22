@@ -1,0 +1,102 @@
+@import "@fontsource-variable/ibm-plex-sans/wght.css";
+@import "tailwindcss";
+
+/* Every colour in the interface is one of these names. Amber means unresolved and red means the
+   agreements materially differ. Both always come with words or an icon. */
+@theme {
+  --font-sans: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-canvas: oklch(97.2% 0.004 215);
+  --color-surface: #ffffff;
+  --color-sunken: oklch(95% 0.006 215);
+  --color-line: oklch(89% 0.008 215);
+  --color-line-strong: oklch(64% 0.014 215);
+  --color-ink: oklch(25% 0.022 220);
+  --color-ink-2: oklch(41% 0.02 220);
+  --color-ink-3: oklch(50% 0.018 220);
+  --color-bar: oklch(29% 0.045 215);
+  --color-bar-line: oklch(42% 0.045 215);
+  --color-bar-ink: oklch(87% 0.02 205);
+
+  --color-accent: oklch(46% 0.082 205);
+  --color-accent-strong: oklch(38% 0.07 207);
+  --color-accent-soft: oklch(94.5% 0.022 200);
+  --color-accent-mid: oklch(80% 0.055 200);
+
+  --color-warn: oklch(47% 0.105 68);
+  --color-warn-line: oklch(76% 0.13 78);
+  --color-warn-soft: oklch(96.5% 0.035 88);
+  --color-bad: oklch(48% 0.17 27);
+  --color-bad-line: oklch(70% 0.14 27);
+  --color-bad-soft: oklch(96.3% 0.018 25);
+
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.375rem;
+  --text-lg: 1rem;
+  --text-lg--line-height: 1.5rem;
+  --text-figure: 1.625rem;
+  --text-figure--line-height: 2rem;
+
+  --radius-sm: 3px;
+  --radius-md: 5px;
+  --shadow-raised: 0 1px 2px oklch(25% 0.022 220 / 0.08);
+  --shadow-float: 0 6px 20px oklch(25% 0.022 220 / 0.16);
+}
+
+@layer base {
+  html {
+    scrollbar-gutter: stable;
+  }
+
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    font-variant-numeric: tabular-nums;
+    overflow-x: clip;
+  }
+
+  button:not(:disabled),
+  summary,
+  label:has(input[type="radio"], input[type="checkbox"]),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
+  }
+}
+
+@utility hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--color-line-strong) 0 1px,
+    transparent 1px 6px
+  );
+}
