@@ -66,10 +66,7 @@ export function PageView({
             className="block w-full"
           />
         ) : (
-          <div
-            role="status"
-            className="aspect-[1/1.414] p-3 text-sm text-ink-3"
-          >
+          <div role="status" className="aspect-[1/1.414] p-3 text-sm text-ink-3">
             Loading page {page}
           </div>
         )}
