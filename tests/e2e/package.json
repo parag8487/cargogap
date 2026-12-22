@@ -1,0 +1,17 @@
+{
+  "name": "cargogap-e2e",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3"
+  }
+}
