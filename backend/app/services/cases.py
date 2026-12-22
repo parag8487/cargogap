@@ -12,6 +12,7 @@ from app.domain.terms import Role
 from app.errors import ConflictError, NotFoundError
 from app.persistence.models import (
     Agreement,
+    AssessmentRun,
     AuditEvent,
     Case,
     CaseMode,
@@ -86,6 +87,13 @@ def get_document(session: Session, case: Case, document_id: uuid.UUID) -> Docume
     if document is None:
         raise NotFoundError("document_not_found", "This case has no such document.")
     return document
+
+
+def get_assessment(session: Session, case: Case, assessment_id: uuid.UUID) -> AssessmentRun:
+    run = session.get(AssessmentRun, assessment_id)
+    if run is None or run.case_id != case.id:
+        raise NotFoundError("assessment_not_found", "This case has no such stored result.")
+    return run
 
 
 def record(

@@ -35,7 +35,7 @@ from app.schemas import (
 )
 
 from .actor import Actor
-from .cases import check_revision, get_case, lock_case, record
+from .cases import check_revision, get_assessment, get_case, lock_case, record
 from .events import parse_event_times
 from .inputs import (
     CaseInputs,
@@ -161,9 +161,7 @@ def recalculate(
     session: Session, case: Case, assessment_id: uuid.UUID, event_set_id: uuid.UUID
 ) -> ScenarioView:
     """Re-perform a stored result from its approved snapshots on a confirmed event version."""
-    run = session.get(AssessmentRun, assessment_id)
-    if run is None or run.case_id != case.id:
-        raise NotFoundError("assessment_not_found", "This case has no such stored result.")
+    run = get_assessment(session, case, assessment_id)
     event_set = session.get(EventSet, event_set_id)
     if event_set is None or event_set.case_id != case.id or event_set.reviewed_at is None:
         raise NotFoundError(

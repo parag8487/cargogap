@@ -1,7 +1,6 @@
 import { ArrowLeft, Download } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { requestBlob } from "../../api/client";
 import { useDocument } from "../../api/queries";
 import type { Capabilities, CaseDetail, DocumentDetail, Span, TermField } from "../../api/schema";
 import { Button } from "../../components/Button";
@@ -10,6 +9,7 @@ import { StatusTag, Tag } from "../../components/Tag";
 import { cx } from "../../lib/cx";
 import { formatMoment } from "../../lib/format";
 import { FIELD_LABELS } from "../../lib/labels";
+import { saveFile } from "../../lib/save-file";
 import { WorkspaceSkeleton } from "../cases/WorkspaceSkeleton";
 import { ExtractionBar } from "./ExtractionBar";
 import { PageView } from "./PageView";
@@ -98,7 +98,9 @@ function Review({
           tone="quiet"
           icon={Download}
           className="ml-auto max-sm:ml-0"
-          onClick={() => void download(detail.id, document)}
+          onClick={() =>
+            void saveFile(`/cases/${detail.id}/documents/${document.id}/file`, document.filename)
+          }
         >
           Original PDF
         </Button>
@@ -198,17 +200,4 @@ function Review({
       </div>
     </main>
   );
-}
-
-async function download(caseId: string, target: DocumentDetail): Promise<void> {
-  const blob = await requestBlob(
-    `/cases/${caseId}/documents/${target.id}/file`,
-    new AbortController().signal,
-  );
-  const url = URL.createObjectURL(blob);
-  const link = window.document.createElement("a");
-  link.href = url;
-  link.download = target.filename;
-  link.click();
-  URL.revokeObjectURL(url);
 }

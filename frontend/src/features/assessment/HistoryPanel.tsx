@@ -1,9 +1,11 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Download } from "lucide-react";
 
 import { useAudit, useHistory } from "../../api/queries";
 import type { Assessment, CaseDetail } from "../../api/schema";
+import { Button } from "../../components/Button";
 import { ErrorNotice } from "../../components/Notice";
 import { Tag } from "../../components/Tag";
+import { saveFile } from "../../lib/save-file";
 import { formatAmount, formatMoment } from "../../lib/format";
 
 export function HistoryPanel({ detail }: { detail: CaseDetail }) {
@@ -22,7 +24,7 @@ export function HistoryPanel({ detail }: { detail: CaseDetail }) {
         )}
         <ul className="divide-y divide-line">
           {history.data?.history.map((run) => (
-            <ResultItem key={run.id} run={run} />
+            <ResultItem key={run.id} caseId={detail.id} run={run} />
           ))}
         </ul>
       </section>
@@ -47,7 +49,7 @@ export function HistoryPanel({ detail }: { detail: CaseDetail }) {
   );
 }
 
-function ResultItem({ run }: { run: Assessment }) {
+function ResultItem({ caseId, run }: { caseId: string; run: Assessment }) {
   return (
     <li className="py-2 text-sm">
       <details className="group">
@@ -80,6 +82,24 @@ function ResultItem({ run }: { run: Assessment }) {
             </>
           )}
         </dl>
+        <p className="mt-1 flex gap-1 border-l border-line pl-1.5">
+          {(["csv", "json"] as const).map((format) => (
+            <Button
+              key={format}
+              tone="quiet"
+              icon={Download}
+              onClick={() =>
+                void saveFile(
+                  `/cases/${caseId}/assessments/${run.id}/export?format=${format}`,
+                  `cargogap-result-${run.run_no}.${format}`,
+                )
+              }
+            >
+              {format.toUpperCase()}
+              <span className="sr-only"> of result {run.run_no}</span>
+            </Button>
+          ))}
+        </p>
       </details>
     </li>
   );

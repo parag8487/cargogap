@@ -93,6 +93,6 @@ export async function request<T>(
   return parsed.data;
 }
 
-export async function requestBlob(path: string, signal: AbortSignal): Promise<Blob> {
-  return (await send(path, { signal })).blob();
+export async function requestBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  return (await send(path, signal ? { signal } : {})).blob();
 }

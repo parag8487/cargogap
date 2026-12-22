@@ -1,6 +1,7 @@
 /** The demonstration path, against the real server and database. */
 
 import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
 
 import {
   backToCase,
@@ -142,4 +143,17 @@ test("a scenario time is typed in ISO order and refused when it is not", async (
   await time.fill("2030-01-10 12:00");
   await time.press("Enter");
   await expect(exposure(page)).toHaveText("USD5,000.00");
+});
+
+test("a result downloads as a statement", async ({ page }) => {
+  await openFreshSample(page);
+  await page.getByRole("tab", { name: "History" }).click();
+  await page.getByText("Result 1", { exact: true }).click();
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("button", { name: "CSV of result 1" }).click();
+
+  const file = await downloading;
+  expect(file.suggestedFilename()).toBe("cargogap-result-1.csv");
+  const text = readFileSync(await file.path(), "utf8");
+  expect(text).toContain("Potential uncovered exposure USD,25000.00");
 });

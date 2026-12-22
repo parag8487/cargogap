@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, Form, Header, Response, UploadFile, status
 from sqlalchemy import text
@@ -44,6 +44,7 @@ from app.services import (
     cases,
     documents,
     events,
+    export,
     extraction,
     sample,
     terms,
@@ -305,6 +306,26 @@ def explain_result(
 @router.get("/cases/{case_id}/assessment")
 def get_assessment(session: SessionDep, actor: ActorDep, case_id: uuid.UUID) -> AssessmentHistory:
     return views.assessment_history(session, cases.get_case(session, actor, case_id))
+
+
+@router.get("/cases/{case_id}/assessments/{assessment_id}/export", response_class=Response)
+def export_assessment(
+    session: SessionDep,
+    actor: ActorDep,
+    case_id: uuid.UUID,
+    assessment_id: uuid.UUID,
+    format: Literal["csv", "json"] = "csv",
+) -> Response:
+    """Download a stored result, current or superseded, as a statement."""
+    case = cases.get_case(session, actor, case_id)
+    run = cases.get_assessment(session, case, assessment_id)
+    if format == "csv":
+        body, media_type = export.statement_csv(case, run), "text/csv; charset=utf-8"
+    else:
+        body = assessments.assessment_view(run).model_dump_json()
+        media_type = "application/json"
+    disposition = f'attachment; filename="cargogap-result-{run.run_no}.{format}"'
+    return Response(body, media_type=media_type, headers={"Content-Disposition": disposition})
 
 
 @router.post("/cases/{case_id}/decisions", status_code=status.HTTP_201_CREATED)
