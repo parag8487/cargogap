@@ -32,6 +32,7 @@ from app.schemas import (
     ExtractionRunView,
     ExtractRequest,
     Health,
+    NarrativeView,
     ScenarioView,
     SimulateRequest,
     SnapshotView,
@@ -291,6 +292,14 @@ def simulate(
     session: SessionDep, actor: ActorDep, case_id: uuid.UUID, request: SimulateRequest
 ) -> ScenarioView:
     return assessments.simulate(session, actor, case_id, request)
+
+
+@router.post("/cases/{case_id}/explain")
+def explain_result(
+    session: SessionDep, live: LiveReaderDep, actor: WriterDep, case_id: uuid.UUID
+) -> NarrativeView:
+    """Have the configured model describe the current result in prose."""
+    return extraction.explain_result(session, actor, case_id, live)
 
 
 @router.get("/cases/{case_id}/assessment")

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 from sqlalchemy import select
@@ -66,7 +66,8 @@ class CaseInputs:
         }
 
 
-def load_inputs(session: Session, case: Case) -> CaseInputs:
+def load_inputs(session: Session, case: Case, *, run: AssessmentRun | None = None) -> CaseInputs:
+    """Read a case as it stands, or as it stood for a stored run when one is given."""
     session.flush()
     documents = session.execute(
         select(DocumentVersion, Agreement.role)
@@ -76,17 +77,23 @@ def load_inputs(session: Session, case: Case) -> CaseInputs:
         .options(selectinload(DocumentVersion.flags))
         .execution_options(populate_existing=True)
     ).all()
+    used = {item.snapshot_id for item in run.inputs} if run else set()
+    chosen = TermSnapshot.id.in_(used) if run else TermSnapshot.state == TermState.APPROVED
     snapshots = {
         snapshot.document_id: snapshot
         for snapshot in session.scalars(
             select(TermSnapshot)
-            .where(TermSnapshot.case_id == case.id, TermSnapshot.state == TermState.APPROVED)
+            .where(TermSnapshot.case_id == case.id, chosen)
             .options(selectinload(TermSnapshot.evidence))
         )
     }
+    if run:
+        documents = [row for row in documents if row[0].id in snapshots]
     by_role: dict[Role, list[VersionTerms]] = {role: [] for role in Role}
     for document, role in documents:
-        by_role[role].append(_version_terms(document, role, snapshots.get(document.id)))
+        terms = _version_terms(document, role, snapshots.get(document.id))
+        # A stored run already established which versions were operative and unflagged.
+        by_role[role].append(replace(terms, accepted=True, open_flags=()) if run else terms)
 
     event_set = session.scalar(
         select(EventSet)

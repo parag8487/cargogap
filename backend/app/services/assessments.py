@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import replace
+from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -13,10 +14,12 @@ from app.domain.events import EventType
 from app.domain.explain import explain
 from app.domain.laytime import RULE_VERSION, Assessment, AssessmentStatus
 from app.domain.terms import Role
-from app.errors import ConflictError
+from app.errors import ConflictError, NotFoundError
 from app.persistence.models import (
     AssessmentInput,
     AssessmentRun,
+    Case,
+    EventSet,
     ReviewDecision,
     ReviewStatus,
 )
@@ -34,7 +37,14 @@ from app.schemas import (
 from .actor import Actor
 from .cases import check_revision, get_case, lock_case, record
 from .events import parse_event_times
-from .inputs import CaseInputs, commit_change, current_run, load_inputs, run_matches
+from .inputs import (
+    CaseInputs,
+    commit_change,
+    current_run,
+    event_inputs,
+    load_inputs,
+    run_matches,
+)
 
 _DECISION_SUMMARIES = {
     ReviewStatus.RISK_ACCEPTED: "Accepted the modeled exposure",
@@ -126,7 +136,12 @@ def simulate(
     scenario = inputs
     if inputs.events is not None:
         scenario = replace(inputs, events=inputs.events.with_times(times))
-    result = scenario.assess()
+    return _scenario_view(scenario, scenario.assess(), baseline.uncovered_exposure)
+
+
+def _scenario_view(
+    scenario: CaseInputs, result: Assessment, baseline_exposure: Decimal | None
+) -> ScenarioView:
     calculated = result.status is AssessmentStatus.CALCULATED
     return ScenarioView(
         status=result.status,
@@ -136,10 +151,27 @@ def simulate(
         incoming_amount=result.leg(Role.SALE).amount if calculated else None,
         signed_difference=result.signed_difference,
         uncovered_exposure=result.uncovered_exposure,
-        baseline_exposure=baseline.uncovered_exposure,
+        baseline_exposure=baseline_exposure,
         blockers=blocker_views(result),
         trace=build_trace(scenario, result),
     )
+
+
+def recalculate(
+    session: Session, case: Case, assessment_id: uuid.UUID, event_set_id: uuid.UUID
+) -> ScenarioView:
+    """Re-perform a stored result from its approved snapshots on a confirmed event version."""
+    run = session.get(AssessmentRun, assessment_id)
+    if run is None or run.case_id != case.id:
+        raise NotFoundError("assessment_not_found", "This case has no such stored result.")
+    event_set = session.get(EventSet, event_set_id)
+    if event_set is None or event_set.case_id != case.id or event_set.reviewed_at is None:
+        raise NotFoundError(
+            "events_not_found", "Only a confirmed event version of this case can be used."
+        )
+    inputs = load_inputs(session, case, run=run)
+    scenario = replace(inputs, events=event_inputs(event_set), event_set_id=event_set.id)
+    return _scenario_view(scenario, scenario.assess(), run.uncovered_exposure)
 
 
 def decide(

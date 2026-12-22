@@ -32,7 +32,10 @@ class LlmProvider(StrEnum):
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_prefix="CARGOGAP_", env_file=REPOSITORY_ROOT / ".env", extra="ignore"
+        env_prefix="CARGOGAP_",
+        env_file=REPOSITORY_ROOT / ".env",
+        env_ignore_empty=True,
+        extra="ignore",
     )
 
     database_url: str = "postgresql+psycopg://cargogap:cargogap-local@127.0.0.1:55432/cargogap"

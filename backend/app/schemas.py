@@ -365,6 +365,17 @@ class ScenarioView(View):
     trace: Trace
 
 
+class NarrativeView(View):
+    """Model-written prose about a result. Its figures were checked against the engine's."""
+
+    paragraphs: list[str]
+    model_name: str
+    elapsed_ms: int
+    input_tokens: int | None
+    output_tokens: int | None
+    tool_trace: list[dict[str, Any]]
+
+
 class AssessmentHistory(View):
     current: AssessmentView | None
     history: list[AssessmentView]

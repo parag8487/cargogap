@@ -19,7 +19,8 @@ from app.config import Settings, get_settings
 from app.errors import AppError, FieldProblem
 from app.integrations.storage import DocumentStore, StorageError
 from app.logs import configure_logging
-from app.persistence.session import build_engine, build_session_factory
+from app.persistence.session import SessionFactory, build_engine, build_session_factory
+from app.services.extraction import LiveReader
 
 logger = logging.getLogger("cargogap.http")
 
@@ -58,7 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.session_factory = build_session_factory(engine)
     app.state.store = DocumentStore(settings.data_dir)
-    app.state.live_reader = None
+    app.state.live_reader = _live_reader(settings, app.state.session_factory)
 
     app.middleware("http")(_guard_and_log)
     app.add_middleware(
@@ -71,6 +72,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(router)
     _serve_frontend(app, settings)
     return app
+
+
+def _live_reader(settings: Settings, sessions: SessionFactory) -> LiveReader | None:
+    if not settings.llm_configured:
+        return None
+    # The provider SDKs take seconds to import, so an instance without a model never loads them.
+    from app.extraction.agent import AgentLimits, AgentReader
+    from app.extraction.models import model_factory
+
+    build_model = model_factory(settings)
+    if build_model is None or settings.llm_model is None:
+        return None
+    limits = AgentLimits(
+        settings.llm_timeout_seconds, settings.llm_max_requests, settings.llm_max_total_tokens
+    )
+    return AgentReader(build_model, settings.llm_model, sessions, limits)
 
 
 def _serve_frontend(app: FastAPI, settings: Settings) -> None:
