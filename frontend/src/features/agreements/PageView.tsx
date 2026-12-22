@@ -68,7 +68,7 @@ export function PageView({
         ) : (
           <div
             role="status"
-            className="grid aspect-[1/1.414] place-items-center text-sm text-ink-3"
+            className="aspect-[1/1.414] p-3 text-sm text-ink-3"
           >
             Loading page {page}
           </div>
