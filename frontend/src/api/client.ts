@@ -34,6 +34,10 @@ export function setToken(token: string): void {
   sessionStorage.setItem(TOKEN_KEY, token);
 }
 
+export function hasToken(): boolean {
+  return sessionStorage.getItem(TOKEN_KEY) !== null;
+}
+
 interface Options {
   method?: "GET" | "POST";
   json?: unknown;

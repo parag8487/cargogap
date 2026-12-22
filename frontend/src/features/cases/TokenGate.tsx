@@ -5,7 +5,13 @@ import { Button } from "../../components/Button";
 import { TextField } from "../../components/fields";
 
 /** Shown when the server runs in token mode and has not accepted this browser yet. */
-export function TokenGate({ onToken }: { onToken: () => void }) {
+interface TokenGateProps {
+  /** A token was tried in this tab and the server refused it. */
+  refused: boolean;
+  onToken: () => void;
+}
+
+export function TokenGate({ refused, onToken }: TokenGateProps) {
   const [value, setValue] = useState("");
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -30,6 +36,7 @@ export function TokenGate({ onToken }: { onToken: () => void }) {
             setValue(event.target.value);
           }}
           hint="Kept for this browser tab only."
+          error={refused ? "The server did not accept that token." : undefined}
           required
         />
         <Button type="submit" tone="primary">

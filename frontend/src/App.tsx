@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 
-import { ApiError } from "./api/client";
+import { ApiError, hasToken } from "./api/client";
 import { useCapabilities, useCase, useCases } from "./api/queries";
 import type { Capabilities, CaseSummary } from "./api/schema";
 import { Button } from "./components/Button";
@@ -21,7 +21,9 @@ export function App() {
   const unauthenticated = [capabilities.error, cases.error].some(
     (error) => error instanceof ApiError && error.status === 401,
   );
-  if (unauthenticated) return <TokenGate onToken={() => void client.resetQueries()} />;
+  if (unauthenticated) {
+    return <TokenGate refused={hasToken()} onToken={() => void client.resetQueries()} />;
+  }
 
   const failure = capabilities.error ?? cases.error;
   if (failure) {
