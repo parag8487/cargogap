@@ -42,7 +42,7 @@ export function PageView({
     if (!element || !target) return;
     const middle = ((target.y0 + target.y1) / 2) * element.scrollHeight;
     element.scrollTop = middle - element.clientHeight / 2;
-    element.scrollLeft = target.x0 * element.scrollWidth - 12;
+    element.scrollLeft = target.x0 * element.scrollWidth - 10;
   }
   useEffect(reveal);
 

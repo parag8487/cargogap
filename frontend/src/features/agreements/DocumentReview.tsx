@@ -1,5 +1,5 @@
 import { ArrowLeft, Download } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { requestBlob } from "../../api/client";
 import { useDocument } from "../../api/queries";
@@ -61,11 +61,24 @@ function Review({
   const [page, setPage] = useState(1);
   const [picking, setPicking] = useState<Picking | null>(null);
 
+  const viewer = useRef<HTMLElement>(null);
+
+  /** On a narrow screen the page sits above the form, so bring it back into view. */
+  function reveal() {
+    viewer.current?.scrollIntoView({ block: "nearest" });
+  }
+
   function show(spanId: string) {
     const span = document.spans.find((item) => item.id === spanId);
     if (!span) return;
     setPage(span.page);
     setHighlight(span.id);
+    reveal();
+  }
+
+  function pick(next: Picking | null) {
+    setPicking(next);
+    if (next) reveal();
   }
 
   return (
@@ -92,6 +105,7 @@ function Review({
       </div>
       <div className="grid flex-1 lg:grid-cols-[minmax(0,1fr)_29rem]">
         <section
+          ref={viewer}
           aria-label="Document"
           className="min-w-0 bg-canvas p-4 lg:sticky lg:top-0 lg:h-dvh"
         >
@@ -170,7 +184,7 @@ function Review({
             document={document}
             readOnly={capabilities.read_only}
             onShow={show}
-            onPick={setPicking}
+            onPick={pick}
           />
           <VersionDecision
             key={`${document.id}-${document.status}`}
@@ -178,7 +192,7 @@ function Review({
             document={document}
             readOnly={capabilities.read_only}
             onShow={show}
-            onPick={setPicking}
+            onPick={pick}
           />
         </div>
       </div>

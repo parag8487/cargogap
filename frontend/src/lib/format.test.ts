@@ -8,6 +8,7 @@ import {
   formatOffset,
   formatRate,
   isZero,
+  parseLocalTime,
 } from "./format";
 
 const NOR = "2030-01-10T00:00:00Z";
@@ -39,11 +40,30 @@ describe("money", () => {
   });
 });
 
+describe("parseLocalTime", () => {
+  it.each([
+    ["2030-01-10 12:00", "2030-01-10T12:00"],
+    [" 2030-01-10T00:05 ", "2030-01-10T00:05"],
+  ])("reads %s", (text, expected) => {
+    expect(parseLocalTime(text)).toBe(expected);
+  });
+
+  it.each(["01/10/2030 12:00", "2030-02-30 00:00", "2030-01-10 24:00", "2030-01-10", "soon", ""])(
+    "refuses %s rather than guessing",
+    (text) => {
+      expect(parseLocalTime(text)).toBeNull();
+    },
+  );
+});
+
 describe("time", () => {
   it("shows offsets from NOR on both sides", () => {
     expect(formatOffset(NOR, "2030-01-12T00:00:00Z")).toBe("T+48 h");
     expect(formatOffset(NOR, "2030-01-09T23:00:00Z")).toBe("T−1 h");
-    expect(formatOffset(NOR, "2030-01-10T00:20:00Z")).toBe("T+0.33 h");
+    expect(formatOffset(NOR, "2030-01-10T00:20:00Z")).toBe("T+20 min");
+    expect(formatOffset(NOR, "2030-01-09T23:59:00Z")).toBe("T−1 min");
+    expect(formatOffset(NOR, "2030-01-10T12:30:00Z")).toBe("T+12 h 30 min");
+    expect(formatOffset(NOR, NOR)).toBe("T+0 h");
   });
 
   it("formats UTC whatever the browser's timezone", () => {

@@ -8,7 +8,6 @@ import { termFieldSchema } from "../../api/schema";
 import { Button } from "../../components/Button";
 import { SelectField, TextAreaField, TextField } from "../../components/fields";
 import { ErrorNotice } from "../../components/Notice";
-import { cx } from "../../lib/cx";
 import { APPLICABILITY_LABELS, FIELD_LABELS, START_RULE_LABELS } from "../../lib/labels";
 import type { Picking } from "./DocumentReview";
 import { FlagList } from "./FlagList";
@@ -255,9 +254,7 @@ function TermRow({ field, value, span, changed, error, onValue, onShow, onPick }
           <button
             type="button"
             onClick={onPick}
-            className={cx(
-              "flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 font-medium text-accent hover:bg-accent-soft",
-            )}
+            className="flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 font-medium text-accent hover:bg-accent-soft"
           >
             <Crosshair aria-hidden className="size-3" />
             {span ? "Change" : "Cite"}

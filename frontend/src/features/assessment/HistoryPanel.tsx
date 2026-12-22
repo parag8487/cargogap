@@ -1,3 +1,5 @@
+import { ChevronRight } from "lucide-react";
+
 import { useAudit, useHistory } from "../../api/queries";
 import type { Assessment, CaseDetail } from "../../api/schema";
 import { ErrorNotice } from "../../components/Notice";
@@ -48,8 +50,12 @@ export function HistoryPanel({ detail }: { detail: CaseDetail }) {
 function ResultItem({ run }: { run: Assessment }) {
   return (
     <li className="py-2 text-sm">
-      <details>
-        <summary className="flex flex-wrap items-center gap-x-2">
+      <details className="group">
+        <summary className="flex list-none flex-wrap items-center gap-x-2 rounded-sm hover:bg-sunken">
+          <ChevronRight
+            aria-hidden
+            className="size-3.5 text-ink-3 transition-transform duration-100 group-open:rotate-90"
+          />
           <span className="font-medium">Result {run.run_no}</span>
           <span>USD {formatAmount(run.uncovered_exposure)}</span>
           <Tag tone={run.stale_at ? "neutral" : "accent"}>

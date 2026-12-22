@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Agreement, OperativeTerm, Role, TermField } from "../../api/schema";
-import { describeStartRule, mismatchedRows } from "./comparison";
+import { describeStartRule, mismatchedRows, summarise } from "./comparison";
 
 const DOCUMENT = "7f1f1c0e-0000-4000-8000-000000000001";
 
@@ -75,5 +75,24 @@ describe("describeStartRule", () => {
 
   it("is empty when the rule is not reviewed", () => {
     expect(describeStartRule({})).toEqual([]);
+  });
+});
+
+describe("summarise", () => {
+  const charter = agreement("charter", CHARTER);
+
+  it("never says terms agree when they have not been reviewed", () => {
+    expect(summarise(agreement("charter", {}), agreement("sale", {}))).toMatch(/not been reviewed/);
+    expect(summarise(charter, agreement("sale", {}))).toMatch(/not been reviewed/);
+    const partial = agreement("sale", { ...CHARTER, start_rule: "idd_conditional" });
+    expect(summarise(charter, partial)).toMatch(/not been reviewed/);
+  });
+
+  it("separates different, equal and inapplicable terms", () => {
+    expect(summarise(charter, agreement("sale", SALE))).toMatch(/^Marked terms differ/);
+    expect(summarise(charter, agreement("sale", CHARTER))).toMatch(/do not differ/);
+    expect(summarise(charter, agreement("sale", { applicability: "not_applicable" }))).toMatch(
+      /gives no discharge demurrage recovery/,
+    );
   });
 });

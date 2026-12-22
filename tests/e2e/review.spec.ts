@@ -52,7 +52,7 @@ test("unusable files are refused with a reason and nothing is filed", async ({ p
   await openFreshSample(page);
   await openRecords(page);
 
-  await upload(page, "Sale", "Upload new version", "alternates/sale-scanned.pdf");
+  await upload(page, "Sale", "Add version", "alternates/sale-scanned.pdf");
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("alert")).toContainText("no text layer");
 
@@ -71,7 +71,7 @@ test("unusable files are refused with a reason and nothing is filed", async ({ p
 test("an unsupported clause blocks until the reviewer settles it", async ({ page }) => {
   await openFreshSample(page);
   await openRecords(page);
-  await upload(page, "Sale", "Upload new version", "alternates/sale-weather-exception.pdf");
+  await upload(page, "Sale", "Add version", "alternates/sale-weather-exception.pdf");
   await reviewOpenDocument(page);
   await backToCase(page);
 
@@ -128,4 +128,16 @@ test("without a model the option is off and says why", async ({ page }) => {
 
   await expect(page.getByRole("button", { name: "Read with a model" })).toBeDisabled();
   await expect(page.getByText(/No model is configured on this server/)).toBeVisible();
+});
+
+test("on a phone, choosing a citation brings the page back into view", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openFreshSample(page);
+  await page.getByRole("button", { name: "Open Sales agreement v1 to correct it" }).click();
+  const viewer = page.getByRole("region", { name: "Sales agreement v1, page 1" });
+  await expect(viewer.getByRole("img")).toBeVisible();
+
+  await page.getByRole("button", { name: /^p1\.12/ }).click();
+
+  await expect(viewer).toBeInViewport({ ratio: 0.5 });
 });

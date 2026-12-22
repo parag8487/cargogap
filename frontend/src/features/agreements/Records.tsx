@@ -85,7 +85,7 @@ function AgreementDocuments({
               onUpload({ role, kind: "amendment" });
             }}
           >
-            Upload amendment
+            Add amendment
           </Button>
         )}
         <Button
@@ -96,7 +96,7 @@ function AgreementDocuments({
             onUpload({ role, kind: "agreement" });
           }}
         >
-          {hasBase ? "Upload new version" : "Upload agreement"}
+          {hasBase ? "Add version" : "Upload agreement"}
         </Button>
       </div>
       {documents.length === 0 ? (

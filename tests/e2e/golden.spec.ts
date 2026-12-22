@@ -90,9 +90,7 @@ test("an impossible scenario shows the problem instead of a figure", async ({ pa
 
 test("a draft amendment changes nothing; the executed one closes the gap", async ({ page }) => {
   await openFreshSample(page);
-  await expect(
-    page.getByText("Sales agreement amendment 1: not accepted, no effect"),
-  ).toBeVisible();
+  await expect(page.getByText("Sales agreement amendment 1: not accepted")).toBeVisible();
   await openRecords(page);
   await page.getByRole("button", { name: /Sales agreement amendment 1/ }).click();
   await expect(page.getByText("This document says it is a draft")).toBeVisible();
@@ -100,7 +98,7 @@ test("a draft amendment changes nothing; the executed one closes the gap", async
   await backToCase(page);
   await expect(exposure(page)).toHaveText("USD25,000.00");
 
-  await upload(page, "Sale", "Upload amendment", "golden/sale-amendment-accepted.pdf");
+  await upload(page, "Sale", "Add amendment", "golden/sale-amendment-accepted.pdf");
   await reviewOpenDocument(page);
   await backToCase(page);
 
@@ -128,4 +126,20 @@ test("a decision is recorded and survives a reload", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Recorded decisions" })).toContainText(
     "Ask for the 6 hour rule in the next sale.",
   );
+});
+
+test("a scenario time is typed in ISO order and refused when it is not", async ({ page }) => {
+  await openFreshSample(page);
+  await page.getByRole("switch", { name: "What-if" }).click();
+  const time = page.getByLabel("Discharge commenced, date and time in UTC");
+  await expect(time).toHaveValue("2030-01-12 00:00");
+
+  await time.fill("01/10/2030 12:00");
+  await time.press("Enter");
+  await expect(page.getByText("Type it as 2030-01-10 12:00.")).toBeVisible();
+  await expect(exposure(page)).toHaveText("USD25,000.00");
+
+  await time.fill("2030-01-10 12:00");
+  await time.press("Enter");
+  await expect(exposure(page)).toHaveText("USD5,000.00");
 });

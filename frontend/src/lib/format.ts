@@ -31,8 +31,11 @@ export function addHours(from: string, hours: number): string {
 
 /** Offset from notice of readiness, for example "T+48 h". */
 export function formatOffset(nor: string, time: string): string {
-  const hours = Number(hoursBetween(nor, time).toFixed(2));
-  return `T${hours < 0 ? "−" : "+"}${Math.abs(hours)} h`;
+  const minutes = Math.round(hoursBetween(nor, time) * 60);
+  const whole = Math.floor(Math.abs(minutes) / 60);
+  const rest = Math.abs(minutes) % 60;
+  const parts = [whole > 0 || rest === 0 ? `${whole} h` : "", rest > 0 ? `${rest} min` : ""];
+  return `T${minutes < 0 ? "−" : "+"}${parts.filter(Boolean).join(" ")}`;
 }
 
 const DATE = new Intl.DateTimeFormat("en-GB", {
@@ -56,13 +59,23 @@ export function formatMoment(time: string): string {
   return `${DATE.format(date)}, ${TIME.format(date)} UTC`;
 }
 
-/** Value for a datetime-local input that the interface labels as UTC. */
-export function toInputTime(time: string): string {
+/** A UTC instant as "2030-01-10T12:00", to the minute. */
+export function toLocalTime(time: string): string {
   return new Date(time).toISOString().slice(0, 16);
 }
 
-export function fromInputTime(value: string): string {
-  return `${value}Z`;
+/**
+ * Read a typed "2030-01-10 12:00". Native date inputs follow the browser's locale, where
+ * 01/10/2030 can be January or October, so times are typed in one unambiguous order instead.
+ */
+export function parseLocalTime(text: string): string | null {
+  const match = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})$/.exec(text.trim());
+  if (!match) return null;
+  const value = `${match[1] ?? ""}T${match[2] ?? ""}`;
+  const parsed = new Date(`${value}Z`);
+  return !Number.isNaN(parsed.getTime()) && toLocalTime(parsed.toISOString()) === value
+    ? value
+    : null;
 }
 
 export function formatBytes(bytes: number): string {

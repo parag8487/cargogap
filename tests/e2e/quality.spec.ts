@@ -81,6 +81,8 @@ for (const screen of SCREENS) {
           .map((element) => `${element.tagName} ${element.textContent?.slice(0, 40) ?? ""}`);
       });
       expect(overflow).toEqual([]);
+      // Catches what the element check cannot see, such as hidden text outside a scrolling table.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     });
   }
 }

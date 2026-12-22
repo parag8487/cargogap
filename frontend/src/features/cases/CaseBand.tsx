@@ -162,9 +162,9 @@ function Figure({ label, amount, absent, emphasis = false, main = false }: Figur
       <dt className="text-xs text-ink-2">{label}</dt>
       <dd
         className={cx(
-          "text-figure whitespace-nowrap",
+          "w-fit border-b-2 text-figure whitespace-nowrap",
           main ? "font-semibold" : "font-medium",
-          emphasis && "underline decoration-bad-line decoration-2 underline-offset-4",
+          emphasis ? "border-bad-line" : "border-transparent",
         )}
       >
         {amount === null ? (
@@ -182,7 +182,7 @@ function Figure({ label, amount, absent, emphasis = false, main = false }: Figur
 
 function Operator({ children }: { children: string }) {
   return (
-    <span aria-hidden className="pb-0.5 text-xl text-ink-3 max-sm:hidden">
+    <span aria-hidden className="pb-1 text-xl text-ink-3 max-sm:hidden">
       {children}
     </span>
   );

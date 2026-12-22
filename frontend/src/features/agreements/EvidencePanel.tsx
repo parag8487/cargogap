@@ -142,8 +142,8 @@ function Quote({ detail, term, evidence, review }: QuoteProps) {
           page={evidence.page}
           spans={document.data.spans}
           highlight={evidence.span_id}
-          zoom={1.6}
-          className="h-52"
+          zoom={1.28}
+          className="h-56"
         />
       )}
       <dl className="grid grid-cols-[6.5rem_1fr] gap-y-1 text-sm">

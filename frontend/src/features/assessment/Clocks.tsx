@@ -21,6 +21,8 @@ interface ClocksProps {
 export function Clocks({ detail, scenario, result, onScenario }: ClocksProps) {
   const [asTable, setAsTable] = useState(false);
   const trace = scenario ? result?.result?.trace : detail.assessment?.trace;
+  const hasClocks = trace !== undefined && trace.legs.length > 0;
+  const outdated = !scenario && hasClocks && detail.assessment?.stale_at != null;
   const confirmed = detail.events.confirmed;
   const changed = scenario !== null && Object.keys(scenario).length > 0;
 
@@ -30,16 +32,17 @@ export function Clocks({ detail, scenario, result, onScenario }: ClocksProps) {
         <h2 id="clocks-heading" className="text-base font-semibold">
           When each clock runs
         </h2>
-        <button
-          type="button"
-          aria-pressed={asTable}
-          onClick={() => {
-            setAsTable(!asTable);
-          }}
-          className="text-sm font-medium text-accent underline-offset-2 hover:underline"
-        >
-          {asTable ? "Show as chart" : "Show as table"}
-        </button>
+        {hasClocks && (
+          <button
+            type="button"
+            onClick={() => {
+              setAsTable(!asTable);
+            }}
+            className="text-sm font-medium text-accent underline-offset-2 hover:underline"
+          >
+            {asTable ? "Show as chart" : "Show as table"}
+          </button>
+        )}
         <div className="ml-auto flex items-center gap-2">
           {scenario && (
             <Button
@@ -81,6 +84,11 @@ export function Clocks({ detail, scenario, result, onScenario }: ClocksProps) {
           </button>
         </div>
       </div>
+      {outdated && (
+        <p className="mt-1 text-sm text-warn">
+          These clocks belong to result {detail.assessment?.run_no}, which is out of date.
+        </p>
+      )}
       {!confirmed && (
         <p className="mt-1 text-sm text-ink-3">
           What-if needs confirmed port events to start from.
@@ -92,7 +100,7 @@ export function Clocks({ detail, scenario, result, onScenario }: ClocksProps) {
       )}
 
       <div className="mt-4">
-        {trace && trace.legs.length > 0 ? (
+        {hasClocks ? (
           asTable ? (
             <TimelineTable trace={trace} />
           ) : (

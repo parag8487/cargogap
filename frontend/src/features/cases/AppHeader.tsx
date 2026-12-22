@@ -78,7 +78,7 @@ export function AppHeader({ capabilities, cases, caseId, onOpen }: AppHeaderProp
                   );
                 }}
               >
-                {cases.some((item) => item.mode === "sample") ? "Fresh sample" : "Load sample"}
+                {cases.some((item) => item.mode === "sample") ? "New sample copy" : "Load sample"}
               </Button>
               <Button
                 tone="onBar"

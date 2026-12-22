@@ -1,12 +1,11 @@
 import { EqualNot } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { Agreement, Role, TermField } from "../../api/schema";
+import type { Agreement, Applicability, Role, TermField } from "../../api/schema";
 import { cx } from "../../lib/cx";
 import { formatHours, formatRate } from "../../lib/format";
 import { APPLICABILITY_LABELS, ORIGIN_LABELS, ROLE_LABELS } from "../../lib/labels";
-import type { Applicability } from "../../api/schema";
-import { describeStartRule, mismatchedRows, type ComparedRow } from "./comparison";
+import { describeStartRule, mismatchedRows, summarise, type ComparedRow } from "./comparison";
 import type { Selection } from "./EvidencePanel";
 
 interface MatrixRow {
@@ -76,7 +75,14 @@ interface ComparisonMatrixProps {
   onSelect: (selection: Selection) => void;
 }
 
-export function ComparisonMatrix({ agreements, selection, onSelect }: ComparisonMatrixProps) {
+/** The two sides being compared sit next to each other, with the excluded leg last. */
+const COLUMNS: Role[] = ["charter", "sale", "purchase"];
+
+export function ComparisonMatrix(props: ComparisonMatrixProps) {
+  const { selection, onSelect } = props;
+  const agreements = COLUMNS.flatMap(
+    (role) => props.agreements.find((item) => item.role === role) ?? [],
+  );
   const charter = agreements.find((item) => item.role === "charter");
   const sale = agreements.find((item) => item.role === "sale");
   const mismatches = charter && sale ? mismatchedRows(charter, sale) : new Set<ComparedRow>();
@@ -86,16 +92,12 @@ export function ComparisonMatrix({ agreements, selection, onSelect }: Comparison
       <h2 id="matrix-heading" className="text-base font-semibold">
         What each agreement says
       </h2>
-      <p className="text-sm text-ink-2">
-        {mismatches.size === 0
-          ? "The reviewed charter and sale terms do not differ. Select a term to see its evidence."
-          : "Marked terms differ between the charter and the sale. Select a term to see its evidence."}
-      </p>
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full min-w-2xl table-fixed border-collapse text-sm">
+      <p className="text-sm text-ink-2">{charter && sale && summarise(charter, sale)}</p>
+      <div className="relative mt-3 overflow-x-auto">
+        <table className="w-full min-w-xl table-fixed border-collapse text-sm">
           <thead>
             <tr className="border-b border-line-strong text-left align-bottom">
-              <th scope="col" className="w-36 py-2 pr-3 font-medium text-ink-2">
+              <th scope="col" className="w-36 py-2 pr-3 font-medium text-ink-2 max-sm:w-26">
                 Term
               </th>
               {agreements.map((agreement) => (
@@ -185,21 +187,19 @@ function TermCell({ row, agreement, mismatch, selected, onSelect }: TermCellProp
           onSelect({ role: agreement.role, field: row.field });
         }}
         className={cx(
-          "block h-full w-full border-l-2 px-2 py-2 text-left -outline-offset-2 transition-colors duration-100",
+          "flex h-full w-full flex-wrap content-start items-baseline gap-x-2.5 border-l-2 px-2 py-2 text-left -outline-offset-2 transition-colors duration-100",
           mismatch ? "border-bad" : "border-transparent",
           selected ? "ring-2 ring-accent ring-inset" : !mismatch && "hover:bg-sunken",
         )}
       >
         <span className="font-medium">{value}</span>
-        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs">
-          {mismatch && (
-            <span className="inline-flex items-center gap-1 font-medium text-bad">
-              <EqualNot aria-hidden className="size-3" />
-              Differs
-            </span>
-          )}
-          {evidence && <span className="text-accent">{evidence.ref}</span>}
-        </span>
+        {evidence && <span className="text-xs text-accent">{evidence.ref}</span>}
+        {mismatch && (
+          <span className="flex basis-full items-center gap-1 text-xs font-medium text-bad">
+            <EqualNot aria-hidden className="size-3" />
+            Differs
+          </span>
+        )}
       </button>
     </td>
   );
@@ -221,7 +221,7 @@ function VersionsInForce({ agreement }: { agreement: Agreement }) {
       )}
       {waiting.map((document) => (
         <p key={document.id} className="text-xs text-warn">
-          {document.label}: not accepted, no effect
+          {document.label}: not accepted
         </p>
       ))}
     </>

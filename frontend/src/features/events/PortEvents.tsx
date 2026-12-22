@@ -150,7 +150,7 @@ export function PortEvents({ detail, readOnly }: { detail: CaseDetail; readOnly:
 function EventTable({ set }: { set: EventSet }) {
   const nor = set.events.find((event) => event.event === "nor_tendered")?.occurred_at;
   return (
-    <div className="mt-1 overflow-x-auto">
+    <div className="relative mt-1 overflow-x-auto">
       <table className="w-full min-w-xl text-sm">
         <caption className="sr-only">Port events, version {set.version_no}</caption>
         <thead>

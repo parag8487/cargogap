@@ -47,6 +47,29 @@ export function mismatchedRows(charter: Agreement, sale: Agreement): Set<Compare
   return rows;
 }
 
+/** Say what the comparison shows. "No difference" is only claimed when every term was reviewed. */
+export function summarise(charter: Agreement, sale: Agreement): string {
+  if (sale.operative.applicability?.value === "not_applicable") {
+    return "The sale gives no discharge demurrage recovery. Select a term to see its evidence.";
+  }
+  if (mismatchedRows(charter, sale).size > 0) {
+    return "Marked terms differ between the charter and the sale. Select a term to see its evidence.";
+  }
+  if (!isComparable(charter.operative) || !isComparable(sale.operative)) {
+    return "Some charter or sale terms have not been reviewed, so they cannot be compared yet.";
+  }
+  return "The reviewed charter and sale terms do not differ. Select a term to see its evidence.";
+}
+
+function isComparable(terms: Operative): boolean {
+  return Boolean(
+    terms.applicability?.value === "applicable" &&
+    terms.daily_rate &&
+    terms.allowed_hours &&
+    delays(terms),
+  );
+}
+
 /** The delay on each branch. A fixed delay is the same whether or not NOR met the window. */
 function delays(terms: Operative): { inWindow: number; late: number } | null {
   const delay = terms.nor_delay_hours?.value;

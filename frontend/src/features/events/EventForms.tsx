@@ -4,9 +4,10 @@ import { ApiError } from "../../api/client";
 import { useConfirmEvents, useRecordEvents, type Attestations } from "../../api/queries";
 import { eventTypeSchema, type CaseDetail, type EventSet, type EventType } from "../../api/schema";
 import { Button } from "../../components/Button";
-import { CheckField, SelectField, TextAreaField, TextField } from "../../components/fields";
+import { CheckField, SelectField, TextAreaField } from "../../components/fields";
 import { ErrorNotice } from "../../components/Notice";
-import { toInputTime } from "../../lib/format";
+import { TimeInput } from "../../components/TimeInput";
+import { toLocalTime } from "../../lib/format";
 import { EVENT_LABELS } from "../../lib/labels";
 
 const ORDER: EventType[] = [
@@ -63,9 +64,9 @@ export function ManualEventsForm({ detail, onDone }: { detail: CaseDetail; onDon
   const record = useRecordEvents(detail.id);
   const source = detail.events.confirmed;
   const [offset, setOffset] = useState("+00:00");
-  const [times, setTimes] = useState<Partial<Record<EventType, string>>>(() =>
+  const [times, setTimes] = useState<Partial<Record<EventType, string | null>>>(() =>
     Object.fromEntries(
-      (source?.events ?? []).map((event) => [event.event, toInputTime(event.occurred_at)]),
+      (source?.events ?? []).map((event) => [event.event, toLocalTime(event.occurred_at)]),
     ),
   );
   const [attestations, setAttestations] = useState<Attestations>(UNCONFIRMED);
@@ -97,14 +98,13 @@ export function ManualEventsForm({ detail, onDone }: { detail: CaseDetail; onDon
       </h3>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {ORDER.map((type) => (
-          <TextField
+          <TimeInput
             key={type}
-            type="datetime-local"
             label={EVENT_LABELS[type]}
-            value={times[type] ?? ""}
+            value={times[type] ?? null}
             error={problems.find((problem) => problem.field === type)?.message}
-            onChange={(event) => {
-              setTimes({ ...times, [type]: event.target.value });
+            onChange={(value) => {
+              setTimes({ ...times, [type]: value });
             }}
           />
         ))}

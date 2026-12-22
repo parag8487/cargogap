@@ -2,8 +2,8 @@ import { useState } from "react";
 
 import type { ScenarioEvents } from "../../api/queries";
 import type { EventSet, EventType } from "../../api/schema";
-import { cx } from "../../lib/cx";
-import { addHours, fromInputTime, hoursBetween, toInputTime } from "../../lib/format";
+import { TimeInput } from "../../components/TimeInput";
+import { addHours, hoursBetween, toLocalTime } from "../../lib/format";
 import { EVENT_LABELS } from "../../lib/labels";
 
 const EDITABLE: EventType[] = ["nor_tendered", "discharge_commenced", "hoses_disconnected"];
@@ -54,9 +54,6 @@ export function ScenarioControls({ events, scenario, onChange }: ScenarioControl
   );
 }
 
-const INPUT =
-  "h-8 rounded-sm border border-line-strong bg-surface px-2 text-sm hover:border-ink-3 disabled:border-line disabled:bg-sunken";
-
 interface EventEditorProps {
   label: string;
   value: string | null;
@@ -85,14 +82,13 @@ function EventEditor({ label, value, nor, changed, onChange }: EventEditorProps)
         )}
       </p>
       <div className="flex gap-2">
-        <input
-          type="datetime-local"
-          aria-label={`${label}, date and time in UTC`}
-          value={value ? toInputTime(value) : ""}
-          onChange={(event) => {
-            onChange(event.target.value ? fromInputTime(event.target.value) : null);
+        <TimeInput
+          label={`${label}, date and time in UTC`}
+          hideLabel
+          value={value ? toLocalTime(value) : null}
+          onChange={(next) => {
+            onChange(next ? `${next}Z` : null);
           }}
-          className={cx(INPUT, "min-w-0 flex-1")}
         />
         {nor && (
           <OffsetInput
@@ -100,7 +96,7 @@ function EventEditor({ label, value, nor, changed, onChange }: EventEditorProps)
             label={`${label}, hours after NOR`}
             hours={value ? hoursBetween(nor, value) : null}
             onChange={(hours) => {
-              onChange(fromInputTime(toInputTime(addHours(nor, hours))));
+              onChange(`${toLocalTime(addHours(nor, hours))}Z`);
             }}
           />
         )}
@@ -141,7 +137,7 @@ function OffsetInput({ label, hours, onChange }: OffsetInputProps) {
         onKeyDown={(event) => {
           if (event.key === "Enter") commit();
         }}
-        className={cx(INPUT, "w-20 pl-7")}
+        className="h-8 w-20 rounded-sm border border-line-strong bg-surface pr-1 pl-7 text-sm hover:border-ink-3"
       />
     </span>
   );
