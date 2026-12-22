@@ -1,0 +1,60 @@
+{
+  "note": "Terms of the synthetic golden documents, reviewed by hand before seeding. Each value names the words that support it.",
+  "documents": [
+    {
+      "file": "purchase-agreement-v1.pdf",
+      "role": "purchase",
+      "kind": "agreement",
+      "accepted": "Status: ACCEPTED by both parties",
+      "terms": {
+        "applicability": ["not_applicable", "no liability to the buyer for demurrage"],
+        "cargo_ref": ["CG-001", "Cargo reference: CG-001"],
+        "discharge_port": ["Port Meridian", "Discharge port: Port Meridian"]
+      }
+    },
+    {
+      "file": "charterparty-v1.pdf",
+      "role": "charter",
+      "kind": "agreement",
+      "accepted": "Status: ACCEPTED by both parties",
+      "terms": {
+        "applicability": ["applicable", "The charterer pays the owner demurrage"],
+        "cargo_ref": ["CG-001", "Cargo reference: CG-001"],
+        "discharge_port": ["Port Meridian", "Discharge port: Port Meridian"],
+        "currency": ["USD", "USD 20,000 per day"],
+        "daily_rate": ["20000", "USD 20,000 per day"],
+        "allowed_hours": ["36", "36 running hours"],
+        "start_rule": ["nor_delay_or_discharge", "earlier of 6 hours after a valid notice"],
+        "nor_delay_hours": ["6", "earlier of 6 hours after a valid notice"]
+      }
+    },
+    {
+      "file": "sales-agreement-v1.pdf",
+      "role": "sale",
+      "kind": "agreement",
+      "accepted": "Status: ACCEPTED by both parties",
+      "terms": {
+        "applicability": ["applicable", "The buyer pays the seller demurrage"],
+        "cargo_ref": ["CG-001", "Cargo reference: CG-001"],
+        "discharge_port": ["Port Meridian", "Discharge port: Port Meridian"],
+        "currency": ["USD", "USD 20,000 per day"],
+        "daily_rate": ["20000", "USD 20,000 per day"],
+        "allowed_hours": ["36", "36 running hours"],
+        "start_rule": ["idd_conditional", "tendered after the window closes"],
+        "nor_delay_hours": ["6", "tendered within the indicative discharge date window"],
+        "late_nor_delay_hours": ["36", "tendered after the window closes"]
+      }
+    },
+    {
+      "file": "sale-amendment-draft.pdf",
+      "role": "sale",
+      "kind": "amendment",
+      "accepted": null,
+      "terms": null
+    }
+  ],
+  "events": {
+    "file": "statement-of-facts.csv",
+    "basis": "Synthetic fixture: NOR validity, one full parcel, uninterrupted time and no later delays are stipulated."
+  }
+}

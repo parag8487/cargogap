@@ -1,0 +1,37 @@
+[
+  {
+    "cargo_ref": "CG-001",
+    "discharge_port": "Port Meridian",
+    "event": "idd_start",
+    "timestamp": "2030-01-08T00:00Z",
+    "remark": "Agreed indicative discharge window opens"
+  },
+  {
+    "cargo_ref": "CG-001",
+    "discharge_port": "Port Meridian",
+    "event": "idd_end",
+    "timestamp": "2030-01-09T23:59Z",
+    "remark": "Agreed indicative discharge window closes"
+  },
+  {
+    "cargo_ref": "CG-001",
+    "discharge_port": "Port Meridian",
+    "event": "nor_tendered",
+    "timestamp": "2030-01-10T00:00Z",
+    "remark": "NOR tendered; validity stipulated by all parties"
+  },
+  {
+    "cargo_ref": "CG-001",
+    "discharge_port": "Port Meridian",
+    "event": "discharge_commenced",
+    "timestamp": "2030-01-12T00:00Z",
+    "remark": "Unloading started"
+  },
+  {
+    "cargo_ref": "CG-001",
+    "discharge_port": "Port Meridian",
+    "event": "hoses_disconnected",
+    "timestamp": "2030-01-19T00:00Z",
+    "remark": "Hoses disconnected; one parcel, no stoppages"
+  }
+]

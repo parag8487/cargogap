@@ -1,0 +1,6 @@
+cargo_ref,discharge_port,event,timestamp,remark
+CG-001,Port Meridian,idd_start,2030-01-11T00:00Z,Agreed indicative discharge window opens
+CG-001,Port Meridian,idd_end,2030-01-12T23:59Z,Agreed indicative discharge window closes
+CG-001,Port Meridian,nor_tendered,2030-01-10T00:00Z,NOR tendered; validity stipulated by all parties
+CG-001,Port Meridian,discharge_commenced,2030-01-12T00:00Z,Unloading started
+CG-001,Port Meridian,hoses_disconnected,2030-01-19T00:00Z,"Hoses disconnected; one parcel, no stoppages"
