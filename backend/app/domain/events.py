@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from enum import StrEnum
+from typing import Any
 
 
 class TimestampError(ValueError):
@@ -54,6 +56,11 @@ class EventInputs:
     def get(self, event: EventType) -> datetime | None:
         value: datetime | None = getattr(self, event.value)
         return value
+
+    def with_times(self, times: Mapping[EventType, datetime | None]) -> EventInputs:
+        """Copy with some event times changed or removed, for a scenario."""
+        changes: dict[str, Any] = {event.value: time for event, time in times.items()}
+        return replace(self, **changes)
 
 
 _ISO_WITH_OFFSET = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})")

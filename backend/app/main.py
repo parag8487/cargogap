@@ -1,0 +1,151 @@
+"""Application factory."""
+
+from __future__ import annotations
+
+import logging
+import time
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from app.api.routes import router
+from app.config import Settings, get_settings
+from app.errors import AppError, FieldProblem
+from app.integrations.storage import DocumentStore, StorageError
+from app.logs import configure_logging
+from app.persistence.session import build_engine, build_session_factory
+
+logger = logging.getLogger("cargogap.http")
+
+_SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' blob: data:; style-src 'self'; "
+        "style-src-attr 'unsafe-inline'; object-src 'none'; base-uri 'none'; "
+        "frame-ancestors 'none'; form-action 'self'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Resource-Policy": "same-origin",
+}
+_SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    configure_logging()
+    engine = build_engine(settings.database_url)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        yield
+        engine.dispose()
+
+    app = FastAPI(
+        title="CargoGap API",
+        version="0.1.0",
+        description="Compare discharge demurrage across the agreements for one oil cargo.",
+        docs_url="/api/docs",
+        openapi_url="/api/openapi.json",
+        redoc_url=None,
+        lifespan=lifespan,
+    )
+    app.state.settings = settings
+    app.state.session_factory = build_session_factory(engine)
+    app.state.store = DocumentStore(settings.data_dir)
+    app.state.live_reader = None
+
+    app.middleware("http")(_guard_and_log)
+    app.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=[host.strip() for host in settings.allowed_hosts.split(",")],
+    )
+    app.add_exception_handler(AppError, _handle_app_error)
+    app.add_exception_handler(RequestValidationError, _handle_validation_error)
+    app.add_exception_handler(StorageError, _handle_storage_error)
+    app.include_router(router)
+    _serve_frontend(app, settings)
+    return app
+
+
+def _serve_frontend(app: FastAPI, settings: Settings) -> None:
+    """Serve the built interface from the same origin, when it has been built."""
+    index = settings.frontend_dir / "index.html"
+    if not index.is_file():
+        return
+    app.mount("/assets", StaticFiles(directory=settings.frontend_dir / "assets"), name="assets")
+
+    @app.get("/", include_in_schema=False)
+    def interface() -> FileResponse:
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})
+
+    @app.get("/favicon.svg", include_in_schema=False)
+    def favicon() -> FileResponse:
+        return FileResponse(settings.frontend_dir / "favicon.svg")
+
+
+async def _guard_and_log(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    """Refuse cross-site writes, add security headers and log the outcome."""
+    request_id = uuid.uuid4().hex[:12]
+    started = time.perf_counter()
+    site = request.headers.get("sec-fetch-site", "same-origin")
+    if request.method not in _SAFE_METHODS and site not in ("same-origin", "none"):
+        response: Response = error_response(
+            403, "cross_site_request", "Requests from other sites are not accepted."
+        )
+    else:
+        response = await call_next(request)
+    if not request.url.path.startswith("/api/docs"):
+        for name, value in _SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+    response.headers["X-Request-Id"] = request_id
+    logger.info(
+        "request",
+        extra={
+            "method": request.method,
+            "path": request.url.path,
+            "status": response.status_code,
+            "elapsed_ms": round((time.perf_counter() - started) * 1000),
+            "request_id": request_id,
+        },
+    )
+    return response
+
+
+def error_response(
+    status: int, code: str, message: str, fields: tuple[FieldProblem, ...] = ()
+) -> JSONResponse:
+    details = [{"field": problem.field, "message": problem.message} for problem in fields]
+    return JSONResponse(
+        {"error": {"code": code, "message": message, "fields": details}}, status_code=status
+    )
+
+
+async def _handle_app_error(_: Request, error: Exception) -> JSONResponse:
+    if not isinstance(error, AppError):
+        raise error
+    return error_response(error.status, error.code, error.message, error.fields)
+
+
+async def _handle_validation_error(_: Request, error: Exception) -> JSONResponse:
+    if not isinstance(error, RequestValidationError):
+        raise error
+    fields = tuple(
+        FieldProblem(str(item["loc"][-1]) if item["loc"] else "request", item["msg"])
+        for item in error.errors()
+    )
+    return error_response(422, "invalid_input", "Some values are not valid.", fields)
+
+
+async def _handle_storage_error(_: Request, error: Exception) -> JSONResponse:
+    logger.error("storage failure", extra={"error_code": "storage"}, exc_info=error)
+    return error_response(
+        500, "document_unavailable", "The stored document is missing or was altered."
+    )

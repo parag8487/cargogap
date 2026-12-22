@@ -1,0 +1,41 @@
+"""Who is acting, and which cases they may see."""
+
+from __future__ import annotations
+
+import hmac
+from dataclasses import dataclass
+
+from app.config import AuthMode, Settings
+from app.errors import UnauthenticatedError
+
+
+@dataclass(frozen=True, slots=True)
+class Actor:
+    name: str
+    workspace: str
+
+
+LOCAL_WORKSPACE = "local"
+
+
+def authenticate(settings: Settings, authorization: str | None) -> Actor:
+    """Resolve the reviewer on the server. Clients never state who they are."""
+    if settings.auth_mode is AuthMode.LOCAL:
+        return Actor(settings.reviewer_name, LOCAL_WORKSPACE)
+    scheme, _, presented = (authorization or "").partition(" ")
+    if scheme.lower() == "bearer":
+        for token, actor in _parse_tokens(settings.access_tokens.get_secret_value()):
+            if hmac.compare_digest(token.encode(), presented.strip().encode()):
+                return actor
+    raise UnauthenticatedError("unauthenticated", "A valid access token is required.")
+
+
+def _parse_tokens(raw: str) -> list[tuple[str, Actor]]:
+    entries = []
+    for entry in filter(None, (part.strip() for part in raw.split(";"))):
+        token, _, identity = entry.partition("=")
+        name, _, workspace = identity.partition("@")
+        if not (token.strip() and name.strip() and workspace.strip()):
+            raise ValueError("CARGOGAP_ACCESS_TOKENS entries must look like token=name@workspace")
+        entries.append((token.strip(), Actor(name.strip(), workspace.strip())))
+    return entries
