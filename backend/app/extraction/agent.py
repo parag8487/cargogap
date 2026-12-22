@@ -229,6 +229,11 @@ def _provider_error(error: Exception) -> AppError:
             return ProviderError(
                 "model_rate_limited", "The model provider is limiting requests. Retry later."
             )
+        case ModelHTTPError(status_code=status) if 400 <= status < 500:
+            return ProviderError(
+                "model_request_refused",
+                "The model provider refused the request. Check the configured key and model name.",
+            )
         case ModelAPIError():
             return ProviderError(
                 "model_unavailable", "The model provider could not be reached. Retry later."

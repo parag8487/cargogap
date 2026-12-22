@@ -2,9 +2,12 @@
 
 from decimal import Decimal
 
+import pytest
+
 from app.domain.terms import TERM_FIELDS, Role
 from app.extraction.candidates import CandidateTerms, Cited, Paragraph
 from evaluation.documents import CASES, Case, Split
+from evaluation.pacing import RATE_LIMITED, RETRY_WAITS, QuotaExhaustedError, patiently
 from evaluation.scoring import Outcome, Score, score, summarise
 
 
@@ -88,3 +91,30 @@ def test_labels_only_use_known_fields_and_roles() -> None:
     for case in CASES:
         assert set(case.expected) <= {"role", *TERM_FIELDS}
         assert isinstance(case.role, Role)
+
+
+def limited() -> Outcome:
+    return Outcome(None, ("model_failed",), 1, error=RATE_LIMITED)
+
+
+def test_a_rate_limited_document_is_tried_again_after_a_wait() -> None:
+    outcomes = [limited(), limited(), Outcome(CandidateTerms(), (), 7)]
+    waits: list[float] = []
+
+    result = patiently(lambda: outcomes.pop(0), wait=waits.append)
+
+    assert result.error is None
+    assert waits == list(RETRY_WAITS[:2])
+
+
+def test_an_exhausted_quota_stops_the_run_instead_of_scoring_it_as_the_model_failing() -> None:
+    with pytest.raises(QuotaExhaustedError):
+        patiently(limited, wait=lambda _: None)
+
+
+def test_other_failures_are_results_and_are_not_retried() -> None:
+    waits: list[float] = []
+    failed = Outcome(None, ("model_failed",), 1, error="model_invalid_output")
+
+    assert patiently(lambda: failed, wait=waits.append) is failed
+    assert waits == []

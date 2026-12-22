@@ -30,6 +30,7 @@ from app.integrations.pdf import PdfLimits, extract_paragraphs
 
 from .documents import CASES, Case, Split
 from .layouts import render
+from .pacing import QuotaExhaustedError, patiently
 from .scoring import Outcome, Score, score, summarise
 
 RESULTS = Path(__file__).parent / "results"
@@ -114,7 +115,7 @@ def evaluate(case: Case, reader: Reader) -> Score:
     data = render(case)
     _, extracted = extract_paragraphs(data, PdfLimits(max_pages=60, timeout_seconds=30))
     paragraphs = [Paragraph(f"p{p.page}.{p.ordinal}", p.text) for p in extracted]
-    return score(case, reader(case, data, paragraphs), paragraphs)
+    return score(case, patiently(lambda: reader(case, data, paragraphs)), paragraphs)
 
 
 def report(title: str, scores: list[Score]) -> str:
@@ -142,19 +143,28 @@ def main() -> int:
     parser.add_argument("--method", choices=("pattern", "model"), default="pattern")
     parser.add_argument("--split", choices=[split.value for split in Split])
     parser.add_argument("--limit", type=int, help="only the first N documents of each split")
+    parser.add_argument(
+        "--workers", type=int, help="documents read at once (default: 4, or 1 with a model)"
+    )
     parser.add_argument("--details", action="store_true", help="list every wrong field")
     options = parser.parse_args()
 
     settings = get_settings()
     reader = read_with_patterns if options.method == "pattern" else model_reader(settings)
     name = "pattern rules" if options.method == "pattern" else f"model {settings.llm_model}"
+    # Free tiers allow few requests a minute, so a model reads one document at a time by default.
+    workers = options.workers or (4 if options.method == "pattern" else 1)
     everything: list[Score] = []
     for split in Split:
         if options.split not in (None, split.value):
             continue
         cases = [case for case in CASES if case.split is split][: options.limit]
-        with ThreadPoolExecutor(4) as pool:
-            scores = list(pool.map(lambda case: evaluate(case, reader), cases))
+        with ThreadPoolExecutor(workers) as pool:
+            try:
+                scores = list(pool.map(lambda case: evaluate(case, reader), cases))
+            except QuotaExhaustedError:
+                pool.shutdown(cancel_futures=True)
+                sys.exit("STOPPED: the provider's quota is used up. No partial score is reported.")
         everything += scores
         sys.stdout.write(report(f"{split.value.replace('_', '-')} set, {name}", scores) + "\n\n")
         if options.details:

@@ -59,7 +59,7 @@ The code is in `backend/app`: `domain` (framework-free rules), `services` (trans
 
 ## Live extraction
 
-Reading with a model is off until you set `CARGOGAP_LLM_PROVIDER` (`openai`, including compatible endpoints, or `anthropic`), `CARGOGAP_LLM_MODEL` and `CARGOGAP_LLM_API_KEY`. Keys belonging to other tools on your machine are ignored on purpose. When it is on, document text goes to that provider.
+Reading with a model is off until you set `CARGOGAP_LLM_PROVIDER` (`openai`, including compatible endpoints, or `anthropic`), `CARGOGAP_LLM_MODEL` and `CARGOGAP_LLM_API_KEY`. Keys belonging to other tools on your machine are ignored on purpose. When it is on, document text goes to that provider. Free tiers may use what you send to improve their products, so keep them to synthetic documents.
 
 Runs have time, request, token and hourly limits. If a run fails, the interface says why and manual review still works.
 

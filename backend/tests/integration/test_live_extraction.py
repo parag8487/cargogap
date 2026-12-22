@@ -129,7 +129,14 @@ def test_model_that_never_answers_properly_is_reported(sample: CaseClient) -> No
 
 @pytest.mark.parametrize(
     ("status", "code"),
-    [(401, "model_auth_failed"), (429, "model_rate_limited"), (500, "model_unavailable")],
+    [
+        (401, "model_auth_failed"),
+        # Gemini reports a wrong key as 400, and an unknown model is usually 404.
+        (400, "model_request_refused"),
+        (404, "model_request_refused"),
+        (429, "model_rate_limited"),
+        (500, "model_unavailable"),
+    ],
 )
 def test_provider_failures_are_named(sample: CaseClient, status: int, code: str) -> None:
     use_model(sample, failing(ModelHTTPError(status, "simulated", {"secret": "body"})))
