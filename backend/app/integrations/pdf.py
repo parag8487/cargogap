@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from pydantic import BaseModel, TypeAdapter
@@ -75,6 +76,9 @@ def render_page(data: bytes, page: int, limits: PdfLimits) -> bytes:
     return _run("render", page, data, limits)
 
 
+#: Starting a worker takes about a second. The same bytes always give the same answer, so a few
+#: answers are kept. This matters most for the sample, which every visitor opens.
+@lru_cache(maxsize=16)
 def _run(command: str, argument: int, data: bytes, limits: PdfLimits) -> bytes:
     cpu_seconds = max(1, math.ceil(limits.timeout_seconds))
     if not _SLOTS.acquire(timeout=2 * limits.timeout_seconds):

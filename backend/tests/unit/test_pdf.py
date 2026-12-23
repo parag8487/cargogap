@@ -1,6 +1,8 @@
 """PDF intake against the real fixture files, through the real worker process."""
 
+import subprocess
 from pathlib import Path
+from typing import Any
 
 import pymupdf
 import pytest
@@ -88,3 +90,28 @@ def test_a_rotated_page_keeps_paragraph_boxes_on_their_words(rotation: int) -> N
         box.x0 - margin <= x <= box.x1 + margin and box.y0 - margin <= y <= box.y1 + margin
         for x, y in dark
     )
+
+
+def test_the_same_file_is_read_once_and_a_failure_is_tried_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    commands: list[str] = []
+    run = subprocess.run
+
+    def counted(arguments: list[str], **options: Any) -> subprocess.CompletedProcess[bytes]:
+        commands.append(arguments[3])
+        return run(arguments, **options)
+
+    monkeypatch.setattr(subprocess, "run", counted)
+    limits = PdfLimits(max_pages=7, timeout_seconds=20)
+
+    first = extract_paragraphs(read("golden/sales-agreement-v1.pdf"), limits)
+    first[1].clear()
+    _, paragraphs = extract_paragraphs(read("golden/sales-agreement-v1.pdf"), limits)
+    assert paragraphs, "changing one answer must not change the next"
+    for _ in range(2):
+        render_page(read("golden/sales-agreement-v1.pdf"), 1, limits)
+        with pytest.raises(PdfRejectedError):
+            extract_paragraphs(b"not a pdf", limits)
+
+    assert commands == ["extract", "render", "extract", "extract"]

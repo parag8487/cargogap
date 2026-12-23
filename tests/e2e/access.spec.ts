@@ -5,6 +5,9 @@ import { expect, test } from "@playwright/test";
 import { exposure, fixture, openRecords } from "./app";
 import { SERVERS } from "./servers";
 
+/** The first sample on a fresh server starts the PDF worker once for every document. */
+const FIRST_LOAD = { timeout: 30_000 };
+
 test("token mode asks for a token, explains a wrong one, and names the reviewer", async ({
   page,
 }) => {
@@ -17,7 +20,7 @@ test("token mode asks for a token, explains a wrong one, and names the reviewer"
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "No cargo cases yet" })).toBeVisible();
   await page.getByRole("main").getByRole("button", { name: "Load sample cargo" }).click();
-  await expect(exposure(page)).toHaveText("USD25,000.00");
+  await expect(exposure(page)).toHaveText("USD25,000.00", FIRST_LOAD);
   await expect(page.getByRole("img", { name: /^Page 1/ })).toBeVisible();
 
   await page.getByRole("tab", { name: "Decision" }).click();
@@ -54,7 +57,7 @@ test("guest mode gives every browser its own complete workspace", async ({ brows
   await page.goto(SERVERS.guest.url);
   await expect(page.getByText("Only this browser can open your cases.")).toContainText("7 days");
   await page.getByRole("button", { name: "Load sample cargo" }).click();
-  await expect(exposure(page)).toHaveText("USD25,000.00");
+  await expect(exposure(page)).toHaveText("USD25,000.00", FIRST_LOAD);
   await expect(page.getByRole("img", { name: /^Page 1/ })).toBeVisible();
 
   await openRecords(page);
