@@ -2,6 +2,7 @@ import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { useCase } from "../../api/queries";
 import { createQueryClient } from "../../api/query-client";
 import type { Capabilities, DocumentDetail } from "../../api/schema";
 import {
@@ -241,4 +242,116 @@ it("keeps the open document when a later read of it fails", async () => {
 
   expect(client.getQueryState(["case", CASE_ID, "document", DOCUMENT.id])?.status).toBe("error");
   expect(reason()).toHaveValue("Half typed");
+});
+
+describe("a change made elsewhere", () => {
+  const CASE = `GET /cases/${CASE_ID}`;
+  const TERMS = `POST /cases/${CASE_ID}/terms/review`;
+  const VERSION = `POST /cases/${CASE_ID}/documents/${DOCUMENT.id}/review`;
+
+  function Page() {
+    const detail = useCase(CASE_ID).data;
+    if (!detail) return null;
+    return (
+      <DocumentReview
+        detail={detail}
+        documentId={DOCUMENT.id}
+        capabilities={CAPABILITIES}
+        onClose={() => undefined}
+      />
+    );
+  }
+
+  /** A server that checks revisions the way the real one does. */
+  async function start() {
+    let revision = 5;
+    const checked = (body: unknown, json: unknown) => {
+      const sent = body as { expected_revision: number };
+      if (sent.expected_revision !== revision) {
+        return refusal(409, "This case changed since you opened it.");
+      }
+      revision += 1;
+      return { json };
+    };
+    const calls = serve({
+      [CASE]: () => ({ json: caseDetail({ revision }) }),
+      [READ]: () => ({ json: DOCUMENT }),
+      [`${READ}/pages/1`]: () => ({ json: "image" }),
+      [TERMS]: (body) => checked(body, { id: uuid(90) }),
+      [VERSION]: (body) => checked(body, DOCUMENT),
+    });
+    const view = renderApp(<Page />);
+    await screen.findByRole("heading", { name: "Terms" });
+    return {
+      ...view,
+      somebodyElseSaves: async () => {
+        revision += 1;
+        await refetch(view.client);
+      },
+      revisionsSent: (route: string) =>
+        calls
+          .filter((call) => call.route === route)
+          .map((call) => (call.body as { expected_revision: number }).expected_revision),
+    };
+  }
+
+  const terms = () => within(screen.getByRole("form", { name: "Terms" }));
+  const version = () => within(screen.getByRole("region", { name: "Is this version in force?" }));
+  const approve = () => userEvent.click(terms().getByRole("button", { name: /^Approve/ }));
+
+  it("is mentioned before terms are approved over it", async () => {
+    const server = await start();
+    await retypeRate();
+    await userEvent.type(terms().getByRole("textbox", { name: /^Reason/ }), "Misread.");
+
+    await server.somebodyElseSaves();
+    await approve();
+    expect(await screen.findByRole("alert")).toHaveTextContent("This case changed");
+    expect(rate()).toHaveValue("21000");
+
+    await approve();
+    expect(server.revisionsSent(TERMS)).toEqual([5, 6]);
+  });
+
+  it("is still mentioned after the document was left and opened again", async () => {
+    const server = await start();
+    await retypeRate();
+    await userEvent.type(terms().getByRole("textbox", { name: /^Reason/ }), "Misread.");
+    server.unmount();
+
+    await server.somebodyElseSaves();
+    renderApp(<Page />, server.client);
+    await screen.findByRole("heading", { name: "Terms" });
+    await approve();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("This case changed");
+    expect(server.revisionsSent(TERMS)).toEqual([5]);
+  });
+
+  it("does not matter to a form that was left without typing", async () => {
+    const server = await start();
+    server.unmount();
+
+    await server.somebodyElseSaves();
+    renderApp(<Page />, server.client);
+    await screen.findByRole("heading", { name: "Terms" });
+    await retypeRate();
+    await userEvent.type(terms().getByRole("textbox", { name: /^Reason/ }), "Misread.");
+    await approve();
+
+    expect(server.revisionsSent(TERMS)).toEqual([6]);
+  });
+
+  it("is mentioned before a version is rejected over it", async () => {
+    const server = await start();
+    await userEvent.type(version().getByRole("textbox", { name: /^Reason/ }), "Superseded.");
+    const reject = () => userEvent.click(version().getByRole("button", { name: /^Reject/ }));
+
+    await server.somebodyElseSaves();
+    await reject();
+    expect(await version().findByRole("alert")).toHaveTextContent("This case changed");
+
+    await reject();
+    expect(server.revisionsSent(VERSION)).toEqual([5, 6]);
+  });
 });

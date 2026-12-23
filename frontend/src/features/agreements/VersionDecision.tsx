@@ -1,7 +1,7 @@
 import { Crosshair } from "lucide-react";
 import { useState } from "react";
 
-import { useReviewVersion } from "../../api/queries";
+import { useOpenedRevision, useReviewVersion } from "../../api/queries";
 import type { CaseDetail, DocumentDetail } from "../../api/schema";
 import { Button } from "../../components/Button";
 import { SelectField, TextAreaField } from "../../components/fields";
@@ -27,6 +27,7 @@ export function VersionDecision({
   onPick,
 }: VersionDecisionProps) {
   const review = useReviewVersion(detail.id);
+  const revision = useOpenedRevision(detail);
   const rivals = (
     detail.agreements.find((item) => item.role === document.role)?.documents ?? []
   ).filter((other) => other.id !== document.id && other.kind === document.kind && other.operative);
@@ -41,17 +42,20 @@ export function VersionDecision({
 
   function decide(decision: "accept" | "reject") {
     onPick(null);
-    review.mutate({
-      document_id: document.id,
-      kind: document.kind,
-      body: {
-        expected_revision: detail.revision,
-        decision,
-        acceptance_span_id: decision === "accept" ? spanId : null,
-        supersedes_id: decision === "accept" && supersedes ? supersedes : null,
-        rationale: reason,
+    review.mutate(
+      {
+        document_id: document.id,
+        kind: document.kind,
+        body: {
+          expected_revision: revision.expected(),
+          decision,
+          acceptance_span_id: decision === "accept" ? spanId : null,
+          supersedes_id: decision === "accept" && supersedes ? supersedes : null,
+          rationale: reason,
+        },
       },
-    });
+      { onError: revision.onError },
+    );
   }
 
   return (

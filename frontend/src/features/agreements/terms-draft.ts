@@ -13,6 +13,8 @@ export interface Unsaved {
   citations: Draft;
   rationale: string;
   dismissals: Record<string, string>;
+  /** The revision of the case that the reviewer was looking at. */
+  revision: number;
 }
 
 /** The reading a review starts from: the newest proposal, or else the approved terms. */

@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type SubmitEvent } from "react";
 
 import { ApiError } from "../../api/client";
-import { useReviewTerms } from "../../api/queries";
+import { useOpenedRevision, useReviewTerms } from "../../api/queries";
 import type { CaseDetail, DocumentDetail, Span, TermField } from "../../api/schema";
 import { termFieldSchema } from "../../api/schema";
 import { Button } from "../../components/Button";
@@ -15,6 +15,7 @@ import { FlagList } from "./FlagList";
 import { visibleFields, type Draft } from "./term-fields";
 import {
   citationsOf,
+  hasUnsavedTerms,
   isChanged,
   sourceOf,
   termsDraftKey,
@@ -42,9 +43,19 @@ export function TermsForm({ detail, document, readOnly, onShow, onPick }: TermsF
   );
   const [rationale, setRationale] = useState(unsaved?.rationale ?? "");
   const [dismissals, setDismissals] = useState(unsaved?.dismissals ?? {});
+  const revision = useOpenedRevision(
+    detail,
+    hasUnsavedTerms(document, unsaved) ? unsaved?.revision : undefined,
+  );
   useEffect(() => {
-    cache.setQueryData<Unsaved>(draftKey, { values, citations, rationale, dismissals });
-  }, [cache, draftKey, values, citations, rationale, dismissals]);
+    cache.setQueryData<Unsaved>(draftKey, {
+      values,
+      citations,
+      rationale,
+      dismissals,
+      revision: revision.opened,
+    });
+  }, [cache, draftKey, values, citations, rationale, dismissals, revision.opened]);
 
   const starting = valuesOf(source);
   const fields = visibleFields(document.role, values, starting);
@@ -67,17 +78,20 @@ export function TermsForm({ detail, document, readOnly, onShow, onPick }: TermsF
       Object.fromEntries(
         stated.flatMap((field) => (draft[field] ? [[field, draft[field].trim()]] : [])),
       );
-    review.mutate({
-      expected_revision: detail.revision,
-      document_id: document.id,
-      based_on_id: source?.id ?? null,
-      values: chosen(values),
-      evidence: chosen(citations),
-      rationale: rationale.trim() || null,
-      dismissed_flags: Object.entries(dismissals).flatMap(([flag_id, reason]) =>
-        reason.trim() ? [{ flag_id, reason: reason.trim() }] : [],
-      ),
-    });
+    review.mutate(
+      {
+        expected_revision: revision.expected(),
+        document_id: document.id,
+        based_on_id: source?.id ?? null,
+        values: chosen(values),
+        evidence: chosen(citations),
+        rationale: rationale.trim() || null,
+        dismissed_flags: Object.entries(dismissals).flatMap(([flag_id, reason]) =>
+          reason.trim() ? [{ flag_id, reason: reason.trim() }] : [],
+        ),
+      },
+      { onError: revision.onError },
+    );
   }
 
   if (document.status === "rejected") {
