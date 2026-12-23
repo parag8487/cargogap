@@ -248,10 +248,13 @@ def _provider_error(error: Exception) -> AppError:
     raise error
 
 
+_SCALE = r"(?:k|m|thousand|million)\b"
 _FIGURE = re.compile(
-    r"(?:USD|US\$|\$)\s*(?P<marked>\d[\d,]*(?:\.\d+)?)(?P<suffix>\s?(?:k|m|thousand|million)\b)?"
+    rf"\b(?P<before>\d[\d,]*(?:\.\d+)?)\s?(?P<scaled>{_SCALE})?\s*(?:USD\b|(?:US )?dollars?\b)"
+    rf"|(?:USD|US\$|\$)\s*(?P<marked>\d[\d,]*(?:\.\d+)?)(?P<suffix>\s?{_SCALE})?"
     r"|(?P<grouped>\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b)"
-    r"|(?P<decimal>\b\d{3,}\.\d{2}\b)",
+    r"|(?P<decimal>\b\d{3,}\.\d{2}\b)"
+    r"|(?P<foreign>[€£¥₹]\s*\d|\b(?:EUR|GBP|INR)\s*\d|\d\s*(?:EUR|GBP|INR|euros?|pounds?|rupees?)\b)",
     re.IGNORECASE,
 )
 
@@ -263,15 +266,17 @@ def check_figures(paragraphs: list[str], assessment: AssessmentView) -> None:
         assessment.incoming_amount,
         assessment.signed_difference,
         assessment.uncovered_exposure,
+        # Prose says "recovers USD 5,000.00 more", without the minus sign.
+        abs(assessment.signed_difference),
         *(leg.daily_rate for leg in assessment.trace.legs),
     }
     for match in _FIGURE.finditer(" ".join(paragraphs)):
-        text = match["marked"] or match["grouped"] or match["decimal"]
+        text = match["before"] or match["marked"] or match["grouped"] or match["decimal"]
         try:
-            value = Decimal(text.replace(",", ""))
+            value = Decimal(text.replace(",", "")) if text else None
         except InvalidOperation:
             value = None
-        if value not in allowed or value is None or match["suffix"]:
+        if value is None or value not in allowed or match["suffix"] or match["scaled"]:
             raise ProviderError(
                 "unverified_figures",
                 "The model wrote an amount that the calculation does not contain, "
