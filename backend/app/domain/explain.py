@@ -102,7 +102,7 @@ def _closing_condition(
     if alternative.uncovered_exposure is None:
         return []
     return [
-        f"Had discharge commenced by {moment(earliest, nor)}, the modeled gap would be "
+        f"Had discharge commenced at {moment(earliest, nor)}, the modeled gap would be "
         f"{money(alternative.uncovered_exposure)}."
     ]
 

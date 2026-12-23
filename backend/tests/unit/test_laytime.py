@@ -1,7 +1,7 @@
 """Golden acceptance cases and boundaries for the deterministic engine."""
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from itertools import pairwise
 
@@ -241,6 +241,26 @@ def test_rounding_is_half_up_to_the_cent_and_the_statement_foots() -> None:
     assert result.signed_difference == Decimal("5000.00")
 
 
+def test_an_exact_half_cent_rounds_up() -> None:
+    # One second beyond the allowance at USD 432 a day is exactly half a cent.
+    one_second_over = at(42) + timedelta(seconds=1)
+    result = run(
+        agreements(charter=charter_terms(daily_rate=Decimal("432"))),
+        events(discharge_commenced=at(12), hoses_disconnected=one_second_over),
+    )
+
+    assert result.leg(Role.CHARTER).amount == Decimal("0.01")
+
+
+def test_each_side_is_rounded_before_the_subtraction() -> None:
+    # 8 h and 4 h of excess: 6,666.67 less 3,333.33. Rounding only the difference gives 3,333.33.
+    result = run(port_events=events(discharge_commenced=at(10), hoses_disconnected=at(50)))
+
+    assert result.leg(Role.CHARTER).amount == Decimal("6666.67")
+    assert result.leg(Role.SALE).amount == Decimal("3333.33")
+    assert result.signed_difference == Decimal("3333.34")
+
+
 def test_trace_segments_are_contiguous_and_cover_nor_to_disconnection() -> None:
     segments = run().leg(Role.SALE).segments
 
@@ -271,3 +291,39 @@ def test_no_reviewed_events_is_one_clear_blocker() -> None:
     result = assess(SCOPE, agreements(), None)
 
     assert [blocker.code for blocker in result.blockers] == ["events_missing"]
+
+
+@pytest.mark.parametrize(
+    ("seconds", "timing"),
+    [(-60, NorTiming.IN_WINDOW), (30, NorTiming.IN_WINDOW), (60, NorTiming.LATE)],
+)
+def test_the_closing_minute_of_the_window_counts_as_inside(seconds: int, timing: NorTiming) -> None:
+    closes = at(0) - timedelta(minutes=1)
+    result = run(
+        port_events=events(idd_end=closes, nor_tendered=closes + timedelta(seconds=seconds))
+    )
+
+    assert result.leg(Role.SALE).nor_timing is timing
+
+
+@pytest.mark.parametrize(
+    ("discharge", "end", "charter", "sale"),
+    [
+        (0, 36, "0.00", "0.00"),  # laytime used exactly, from discharge at NOR itself
+        (6, 42, "0.00", "0.00"),  # discharge at the very moment the charter clock starts
+        (6, 43, "833.33", "833.33"),
+    ],
+)
+def test_boundaries_where_a_clock_starts_or_the_allowance_ends(
+    discharge: int, end: int, charter: str, sale: str
+) -> None:
+    result = run(port_events=events(discharge_commenced=at(discharge), hoses_disconnected=at(end)))
+
+    assert result.leg(Role.CHARTER).amount == Decimal(charter)
+    assert result.leg(Role.SALE).amount == Decimal(sale)
+
+
+def test_no_allowance_charges_from_the_first_minute() -> None:
+    terms = agreements(charter=charter_terms(allowed_hours=Decimal(0)))
+
+    assert run(terms).leg(Role.CHARTER).excess_hours == Decimal(210)

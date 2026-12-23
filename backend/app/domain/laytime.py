@@ -26,7 +26,7 @@ from .terms import (
 )
 from .versions import AgreementTerms
 
-RULE_VERSION = "laytime-1.0.0"
+RULE_VERSION = "laytime-1.1.0"
 
 LIMITATIONS: tuple[str, ...] = (
     "Conditional model of reviewed inputs. Not a loss, a claim, or a legal entitlement.",
@@ -207,7 +207,7 @@ def _nor_timing(terms: TermValues, events: EventInputs) -> NorTiming | None:
     """Classify NOR against the IDD window. The window's closing minute still counts as in."""
     if terms.start_rule is not StartRule.IDD_CONDITIONAL:
         return None
-    late = _known(events.nor_tendered) > _known(events.idd_end)
+    late = _known(events.nor_tendered).replace(second=0, microsecond=0) > _known(events.idd_end)
     return NorTiming.LATE if late else NorTiming.IN_WINDOW
 
 

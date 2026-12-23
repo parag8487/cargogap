@@ -25,7 +25,7 @@ def test_baseline_names_the_clock_difference_and_its_value() -> None:
 
 
 def test_baseline_says_when_the_gap_closes() -> None:
-    assert "by 10 Jan 2030 06:00 UTC (T+6 h), the modeled gap would be USD 0.00" in text()
+    assert "at 10 Jan 2030 06:00 UTC (T+6 h), the modeled gap would be USD 0.00" in text()
 
 
 def test_closing_condition_is_computed_not_assumed() -> None:
