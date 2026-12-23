@@ -4,7 +4,7 @@
 
 CargoGap compares the discharge demurrage terms in one oil cargo's purchase agreement, charterparty and sale agreement. It shows how much charter demurrage the sale would not recover, which clause causes the difference, and what is still missing before anyone should rely on the figure.
 
-**[Open the live demo](https://cargogap-production.up.railway.app)**. It needs no account. The server sleeps when nobody uses it, so the first page can take about 30 seconds. Then follow the [90-second demo](#90-second-demo).
+**[Open the live demo](https://cargogap-production.up.railway.app)**. It needs no account, and a short tour explains the screen. Or follow the [90-second demo](#90-second-demo).
 
 In the sample cargo both contracts charge USD 20,000 a day, but their clocks start at different times:
 
@@ -26,7 +26,7 @@ You need Docker with Compose. From a clone of this repository:
 docker compose up -d --build --wait
 ```
 
-Open <http://127.0.0.1:8000> and choose **Load sample cargo**, or run `docker compose exec app python -m app.cli seed`. Migrations run at start. Data stays in Docker volumes; `docker compose down -v` deletes it.
+Open <http://127.0.0.1:8000> and choose **Open the sample case**, or run `docker compose exec app python -m app.cli seed`. Migrations run at start. Data stays in Docker volumes; `docker compose down -v` deletes it.
 
 Settings are optional. Copy `.env.example` to `.env` to change them.
 
@@ -45,11 +45,11 @@ Point the health check at `/api/health`. The four `CARGOGAP_LLM_*` variables are
 
 ## 90-second demo
 
-1. Open CG-001. Both agreements charge the same rate, yet USD 25,000 is uncovered.
+1. Choose **Open the sample case** and take or skip the tour. Both agreements charge the same rate, yet USD 25,000 is uncovered.
 2. Select a cell marked **Differs**. The clause appears, highlighted on the original page.
-3. Turn on **What-if**. Set discharge to T+12: the gap is USD 5,000. T+4: USD 0. The server recalculates each time and saves nothing.
-4. Choose **Remove** next to *Hoses disconnected*. The figure disappears and the missing evidence is named.
-5. Turn What-if off and open **Agreements and port events**. The draft amendment has no effect and cannot be accepted. Under Sale choose **Add amendment** and upload `fixtures/golden/sale-amendment-accepted.pdf`. Choose **Match known wording**, approve the terms, accept the version, then go back and recalculate: the gap closes. The first result stays in **History**.
+3. Choose **Unload sooner, after 12 hours**: the gap is USD 5,000. Set *Discharge commenced* to T+4: USD 0. The server recalculates each time and saves nothing.
+4. Choose **Remove the finish time**. The figure disappears and the missing evidence is named.
+5. Choose **Add the signed amendment**, then **Use the signed amendment**. The line marked *Next* names each step: match known wording, approve the terms, accept the version, go back and recalculate. The gap closes. The first result stays in **History**.
 6. Record a decision under **Decision**. It is stored locally and contacts nobody.
 
 ## How it works
@@ -69,6 +69,7 @@ flowchart LR
 ```
 
 - **Rules calculate, people decide, models only propose.** No amount comes from a model. The engine uses integer seconds and `Decimal`, rounds each side half-up to the cent once, and subtracts the rounded amounts so the statement adds up.
+- **Two AI agents, both read-only.** The reader agent proposes the terms of one document. The explainer agent describes a finished result, and its text is discarded if it contains an amount that was not calculated.
 - **Every contract term cites a paragraph.** A proposed value whose quote is not on the cited page is dropped. A matching quote shows that the words exist, not that the reading is right, so a reviewer still approves it.
 - **Only accepted versions count.** Upload order is irrelevant. Accepted versions that disagree block the calculation.
 - **Unclear means blocked, never zero.** Missing events, unreviewed or contradictory terms, unsupported clauses, wrong cargo or port, and early NOR all stop the calculation and say what would resolve it.

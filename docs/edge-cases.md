@@ -126,7 +126,8 @@ In guest mode every browser gets its own workspace, without a login.
 | A visitor keeps adding cases or files | Refused at a limit for each visitor, and at one for all visitors together | [test_guests](../backend/tests/integration/test_guests.py) |
 | The host starts a new server with an empty disk | Uploaded documents are still there, because they are in the database | [test_guests](../backend/tests/integration/test_guests.py) |
 | The server has just woken up and a visitor opens the sample | The sample's files are read in the background from the start, and the page does not wait for them | [test_guests](../backend/tests/integration/test_guests.py) |
-| Nobody has touched a guest's work for a week | It is deleted with its files. Everybody else's work stays | [test_guests](../backend/tests/integration/test_guests.py) |
+| Nobody has touched a guest's work for a week | It is deleted with its files, also while nobody visits. Everybody else's work stays | [test_guests](../backend/tests/integration/test_guests.py) |
+| The database does not answer, for example because it is still waking up | The server says so with a 503, and the page asks again by itself before it shows an error | [test_refusals](../backend/tests/integration/test_refusals.py), [robustness](../tests/e2e/robustness.spec.ts) |
 
 ## Language model failures and misbehavior
 
@@ -171,6 +172,16 @@ These tests replace the model with a scripted one, so that it can be made to fai
 | An access token is wrong or contains characters that cannot be sent | The same clear refusal in both cases | [access](../tests/e2e/access.spec.ts), [robustness](../tests/e2e/robustness.spec.ts) |
 | Part of the page crashes | An error page with a reload button replaces it | [ErrorBoundary.test](../frontend/src/components/ErrorBoundary.test.tsx) |
 | The server hits an unexpected error | The reply keeps the usual format and shows no internal detail | [test_awkward_input](../backend/tests/integration/test_awkward_input.py) |
+
+## Visitors who know nothing about shipping
+
+| Situation | What the application does | Test |
+|---|---|---|
+| Somebody opens the demo for the first time | The introduction explains the problem with one worked example. Its figures are compared with what the server calculates | [guide](../tests/e2e/guide.spec.ts) |
+| They want to start at once, or have seen the tour | Every step can be skipped, also with Escape. The tour starts by itself only once | [guide](../tests/e2e/guide.spec.ts), [App](../frontend/src/App.test.tsx) |
+| The window is as narrow as 320 pixels | Every step of the tour, with its buttons, fits inside it | [guide](../tests/e2e/guide.spec.ts) |
+| A visitor has no contract to upload | The sample brings a signed amendment, and one line names the next step until the gap is closed | [guide](../tests/e2e/guide.spec.ts) |
+| No model is configured | The introduction says that the agents are switched off | [StartScreen](../frontend/src/features/cases/StartScreen.test.tsx) |
 
 ## Accessibility and small screens
 
