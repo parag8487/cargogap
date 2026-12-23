@@ -205,8 +205,8 @@ def _contradictory_start(
     is not, whichever of the two was uploaded first.
     """
     amended = {v.terms.start_rule for v in amendments if v.terms and v.terms.start_rule}
-    own_rule = base.terms.start_rule if base.terms else None
-    if StartRule.NOR_DELAY_OR_DISCHARGE not in (amended or {own_rule}):
+    base_is_fixed = bool(base.terms) and base.terms.start_rule is StartRule.NOR_DELAY_OR_DISCHARGE
+    if not (StartRule.NOR_DELAY_OR_DISCHARGE in amended if amended else base_is_fixed):
         return []
     return [
         Blocker(
