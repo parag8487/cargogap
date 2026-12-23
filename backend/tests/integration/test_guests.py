@@ -205,3 +205,32 @@ def test_only_abandoned_guest_work_is_deleted(visitor: Visitor, client: TestClie
         assert kept
         assert all(key.startswith(recent.id) for key in kept)
         assert session.scalar(select(func.count()).select_from(StoredFile)) == 4
+
+
+@pytest.mark.parametrize("stays_awake", [True, False])
+def test_abandoned_work_is_also_deleted_while_nobody_visits(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stays_awake: bool
+) -> None:
+    """The regular query keeps the host's database awake, so a server that may sleep skips it."""
+    monkeypatch.setattr("app.main._TIDY_SECONDS", 0.05)
+    settings = settings_for(
+        TEST_DATABASE,
+        tmp_path / "unused",
+        auth_mode=AuthMode.GUEST,
+        storage=StorageMode.DATABASE,
+        frontend_dir=_built_page(tmp_path),
+        database_pool=stays_awake,
+    )
+    with TestClient(create_app(settings)) as browser:
+        browser.get("/")
+        case = load(browser)
+        with browser.app.state.session_factory() as session:  # type: ignore[attr-defined]
+            long_ago = datetime.now(UTC) - timedelta(days=8)
+            session.execute(update(Case).where(Case.id == case.id).values(updated_at=long_ago))
+            session.commit()
+
+        deadline = time.monotonic() + (10 if stays_awake else 1)
+        while browser.get(case.url).status_code == 200 and time.monotonic() < deadline:
+            time.sleep(0.05)
+
+        assert browser.get(case.url).status_code == (404 if stays_awake else 200)

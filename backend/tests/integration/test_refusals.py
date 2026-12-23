@@ -134,3 +134,15 @@ def test_logs_hold_neither_tokens_nor_document_text(
     assert "/api/samples/golden" in logged
     assert token not in logged
     assert "indicative discharge" not in logged
+
+
+def test_a_database_that_does_not_answer_is_a_reason_to_try_again(settings: Settings) -> None:
+    """The interface repeats a 503 by itself, so a visitor does not see a waking database."""
+    asleep = settings.model_copy(
+        update={"database_url": "postgresql+psycopg://cargogap@127.0.0.1:1/none"}
+    )
+
+    response = TestClient(create_app(asleep)).get("/api/cases")
+
+    assert response.status_code == 503
+    assert code(response) == "database_unavailable"

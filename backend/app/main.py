@@ -15,6 +15,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -48,6 +49,8 @@ _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 #: Room for the multipart fields that travel with a file.
 _FORM_OVERHEAD_BYTES = 64 * 1024
 _GUEST_COOKIE_SECONDS = 90 * 24 * 60 * 60
+#: Shorter than the ten quiet minutes after which a free host puts a database to sleep.
+_TIDY_SECONDS = 4 * 60
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -62,15 +65,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await run_in_threadpool(_settle, sessions)
-        ahead = None
+        # Work in threads cannot be cancelled, so it is asked to stop and then waited for.
+        stopping = asyncio.Event()
+        background = []
         if settings.auth_mode is AuthMode.GUEST:
             await run_in_threadpool(_purge, sessions, store, settings)
-            ahead = asyncio.create_task(_read_sample_ahead(settings))
+            background.append(_read_sample_ahead(settings, stopping))
+            if settings.database_pool:
+                background.append(_tidy_regularly(sessions, store, settings, stopping))
+        running = asyncio.gather(*background)
         yield
-        if ahead:
-            ahead.cancel()
-            with suppress(asyncio.CancelledError):
-                await ahead
+        stopping.set()
+        await running
         engine.dispose()
 
     app = FastAPI(
@@ -95,6 +101,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(AppError, _handle_app_error)
     app.add_exception_handler(RequestValidationError, _handle_validation_error)
     app.add_exception_handler(StorageError, _handle_storage_error)
+    app.add_exception_handler(OperationalError, _handle_database_error)
     app.add_exception_handler(Exception, _handle_unexpected_error)
     app.include_router(router)
     _serve_frontend(app, settings)
@@ -180,7 +187,26 @@ def _purge(sessions: SessionFactory, store: DocumentStore, settings: Settings) -
         logger.info("guest cases deleted", extra={"deleted": deleted})
 
 
-async def _read_sample_ahead(settings: Settings) -> None:
+async def _tidy_regularly(
+    sessions: SessionFactory, store: DocumentStore, settings: Settings, stopping: asyncio.Event
+) -> None:
+    """Delete abandoned guest work while nobody visits.
+
+    The query also keeps a database awake that would otherwise sleep when idle, so that the next
+    visitor does not wait for it. Without a pool the server is meant to sleep, and this never runs.
+    """
+    while True:
+        with suppress(TimeoutError):
+            await asyncio.wait_for(stopping.wait(), _TIDY_SECONDS)
+        if stopping.is_set():
+            return
+        try:
+            await run_in_threadpool(_purge, sessions, store, settings)
+        except SQLAlchemyError as error:
+            logger.warning("guest cases not tidied", extra={"error_code": type(error).__name__})
+
+
+async def _read_sample_ahead(settings: Settings, stopping: asyncio.Event) -> None:
     """Read the sample's files while the first visitor still looks at the start page.
 
     A public demo sleeps when nobody uses it, and reading a file on a server that has just woken up
@@ -191,9 +217,11 @@ async def _read_sample_ahead(settings: Settings) -> None:
     try:
         files = [path.read_bytes() for path in paths]
         for data in files:
-            await run_in_threadpool(extract_paragraphs, data, limits)
+            if not stopping.is_set():
+                await run_in_threadpool(extract_paragraphs, data, limits)
         for data in files:
-            await run_in_threadpool(render_page, data, 1, limits)
+            if not stopping.is_set():
+                await run_in_threadpool(render_page, data, 1, limits)
     except (OSError, PdfRejectedError) as error:
         logger.warning("sample not read ahead", extra={"error_code": type(error).__name__})
 
@@ -273,6 +301,13 @@ async def _handle_storage_error(_: Request, error: Exception) -> JSONResponse:
     logger.error("storage failure", extra={"error_code": "storage"}, exc_info=error)
     return error_response(
         500, "document_unavailable", "The stored document is missing or was altered."
+    )
+
+
+async def _handle_database_error(_: Request, error: Exception) -> JSONResponse:
+    logger.error("database failure", extra={"error_code": "database"}, exc_info=error)
+    return error_response(
+        503, "database_unavailable", "The database is not answering. Try again in a moment."
     )
 
 
