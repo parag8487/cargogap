@@ -179,13 +179,16 @@ test("a sale that recovers more than the charter costs is not called equal", asy
 });
 
 test("the open case stays open when a newer one appears", async ({ page }) => {
-  await openFreshSample(page);
-  await page.goto("/");
+  // A guest's workspace is private, so no other test can add to it or change its cases.
+  const { url } = SERVERS.guest;
+  await page.goto(url);
+  await page.getByRole("button", { name: "Load sample cargo" }).click();
   const picker = page.getByLabel("Cargo case");
-  await expect(exposure(page)).toBeVisible();
+  await expect(exposure(page)).toBeVisible({ timeout: 30_000 });
   const opened = await picker.inputValue();
 
-  await page.request.post("/api/samples/golden?fresh=true");
+  const newer = await page.request.post(`${url}/api/samples/golden?fresh=true`);
+  expect(newer.status()).toBe(201);
   await page.getByRole("tab", { name: "Decision" }).click();
   await page.getByLabel("Refer to claims").check();
   await page.getByLabel("Reason").fill("Claims should see this.");
