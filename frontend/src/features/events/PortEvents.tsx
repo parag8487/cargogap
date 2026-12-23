@@ -55,17 +55,9 @@ export function PortEvents({ detail, readOnly }: { detail: CaseDetail; readOnly:
 
       {mode === "import" && (
         <ImportDialog
-          busy={importEvents.isPending}
-          error={importEvents.error}
+          importEvents={importEvents}
           onClose={() => {
             setMode(null);
-          }}
-          onFile={(file) => {
-            importEvents.mutate(file, {
-              onSuccess: () => {
-                setMode(null);
-              },
-            });
           }}
         />
       )}
@@ -176,7 +168,7 @@ function EventTable({ set }: { set: EventSet }) {
                 {EVENT_LABELS[event.event]}
               </th>
               <td className="py-1.5 pr-3">
-                <span className="whitespace-nowrap">{formatMoment(event.occurred_at)}</span>
+                <span className="sm:whitespace-nowrap">{formatMoment(event.occurred_at)}</span>
                 <span className="block text-xs text-ink-3 sm:hidden">
                   <span className="whitespace-nowrap">As {event.original_text}</span>
                   {event.remark && <span className="block">{event.remark}</span>}

@@ -19,14 +19,16 @@ export function formatHours(hours: string | number): string {
   return `${Number(Number(hours).toFixed(2))} h`;
 }
 
-const HOUR = 3_600_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 
 export function hoursBetween(from: string, to: string): number {
   return (Date.parse(to) - Date.parse(from)) / HOUR;
 }
 
+/** To the nearest minute, because hours are shown to two decimals and events are kept in minutes. */
 export function addHours(from: string, hours: number): string {
-  return new Date(Date.parse(from) + hours * HOUR).toISOString();
+  return new Date(Date.parse(from) + Math.round(hours * 60) * MINUTE).toISOString();
 }
 
 /** Offset from notice of readiness, for example "T+48 h". */
@@ -59,9 +61,10 @@ export function formatMoment(time: string): string {
   return `${DATE.format(date)}, ${TIME.format(date)} UTC`;
 }
 
-/** A UTC instant as "2030-01-10T12:00", to the minute. */
-export function toLocalTime(time: string): string {
-  return new Date(time).toISOString().slice(0, 16);
+/** An instant as "2030-01-10T12:00", to the minute, on a clock at this offset from UTC. */
+export function toLocalTime(time: string, offset = "+00:00"): string {
+  const ahead = Date.parse(`1970-01-01T00:00${offset}`);
+  return new Date(Date.parse(time) - ahead).toISOString().slice(0, 16);
 }
 
 /**

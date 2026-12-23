@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 
 interface FileFieldProps {
   label: string;
@@ -11,12 +11,20 @@ interface FileFieldProps {
 
 export function FileField({ label, accept, file, onFile, hint, error }: FileFieldProps) {
   const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  // Without this the input keeps a file that the form let go of. Choosing the same one again would
+  // then not count as a change.
+  useEffect(() => {
+    if (!file && input.current) input.current.value = "";
+  }, [file]);
+
   return (
     <div>
       <label htmlFor={id} className="mb-1 block text-xs font-medium text-ink-2">
         {label}
       </label>
       <input
+        ref={input}
         id={id}
         type="file"
         accept={accept}

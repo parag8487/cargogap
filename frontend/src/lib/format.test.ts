@@ -9,6 +9,7 @@ import {
   formatRate,
   isZero,
   parseLocalTime,
+  toLocalTime,
 } from "./format";
 
 const NOR = "2030-01-10T00:00:00Z";
@@ -70,8 +71,18 @@ describe("time", () => {
     expect(formatMoment("2030-01-10T04:00:00+04:00")).toBe("10 Jan 2030, 00:00 UTC");
   });
 
-  it("adds hours and trims decimals", () => {
+  it.each([
+    ["+00:00", "2030-01-10T00:00"],
+    ["+05:45", "2030-01-10T05:45"],
+    ["-09:30", "2030-01-09T14:30"],
+  ])("reads an instant on a clock at %s", (offset, expected) => {
+    expect(toLocalTime(NOR, offset)).toBe(expected);
+  });
+
+  it("adds hours to the nearest minute and trims decimals", () => {
     expect(addHours(NOR, 12)).toBe("2030-01-10T12:00:00.000Z");
+    expect(addHours(NOR, 5.33)).toBe("2030-01-10T05:20:00.000Z");
+    expect(addHours(NOR, -0.33)).toBe("2030-01-09T23:40:00.000Z");
     expect(formatHours("36.00")).toBe("36 h");
     expect(formatHours("8.3333333333")).toBe("8.33 h");
   });
