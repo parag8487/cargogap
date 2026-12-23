@@ -1,8 +1,12 @@
 """Guest mode: a public address where every browser gets its own private, limited workspace."""
 
+import subprocess
+import threading
+import time
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -131,6 +135,43 @@ def test_a_guest_cannot_fill_the_server(visitor: Visitor) -> None:
     too_much = case.upload("sale", "alternates/sale-long.pdf")
     assert too_much.status_code == 429
     assert too_much.json()["error"]["code"] == "guest_storage_full"
+
+
+def test_the_sample_is_read_before_the_first_visitor_asks_for_it(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    release, finished = threading.Event(), []
+    run = subprocess.run
+
+    def held(arguments: list[str], **options: Any) -> subprocess.CompletedProcess[bytes]:
+        assert release.wait(20)
+        completed = run(arguments, **options)
+        finished.append(arguments[3])
+        return completed
+
+    monkeypatch.setattr(subprocess, "run", held)
+    settings = settings_for(
+        TEST_DATABASE,
+        tmp_path / "unused",
+        auth_mode=AuthMode.GUEST,
+        storage=StorageMode.DATABASE,
+        frontend_dir=_built_page(tmp_path),
+        pdf_timeout_seconds=19,  # Answers are kept for each limit, so other tests left none here.
+    )
+
+    with TestClient(create_app(settings)) as browser:
+        assert browser.get("/").status_code == 200, "the page must not wait for the files"
+        release.set()
+        deadline = time.monotonic() + 30
+        while len(finished) < 10 and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert sorted(finished) == ["extract"] * 5 + ["render"] * 5
+
+        case = load(browser)
+        document = case.documents("charter")[0]["id"]
+        assert browser.get(f"{case.url}/documents/{document}/pages/1").status_code == 200
+
+    assert len(finished) == 10
 
 
 def test_capabilities_tell_a_guest_how_long_work_is_kept(visitor: Visitor) -> None:

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -19,6 +20,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app.api.routes import router
 from app.config import AuthMode, Settings, get_settings
 from app.errors import AppError, FieldProblem
+from app.integrations.pdf import PdfLimits, PdfRejectedError, extract_paragraphs, render_page
 from app.integrations.storage import DocumentStore, StorageError, open_store
 from app.logs import configure_logging
 from app.persistence.session import SessionFactory, build_engine, build_session_factory
@@ -57,9 +59,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await run_in_threadpool(_settle, sessions)
+        ahead = None
         if settings.auth_mode is AuthMode.GUEST:
             await run_in_threadpool(_purge, sessions, store, settings)
+            ahead = asyncio.create_task(_read_sample_ahead(settings))
         yield
+        if ahead:
+            ahead.cancel()
+            with suppress(asyncio.CancelledError):
+                await ahead
         engine.dispose()
 
     app = FastAPI(
@@ -142,6 +150,24 @@ def _purge(sessions: SessionFactory, store: DocumentStore, settings: Settings) -
         deleted = purge_guests(session, store, settings.guest_days)
     if deleted:
         logger.info("guest cases deleted", extra={"deleted": deleted})
+
+
+async def _read_sample_ahead(settings: Settings) -> None:
+    """Read the sample's files while the first visitor still looks at the start page.
+
+    A public demo sleeps when nobody uses it, and reading a file on a server that has just woken up
+    takes seconds. The answers are kept by the PDF module.
+    """
+    limits = PdfLimits(settings.max_pdf_pages, settings.pdf_timeout_seconds)
+    paths = sorted((settings.fixtures_dir / "golden").glob("*.pdf"))
+    try:
+        files = [path.read_bytes() for path in paths]
+        for data in files:
+            await run_in_threadpool(extract_paragraphs, data, limits)
+        for data in files:
+            await run_in_threadpool(render_page, data, 1, limits)
+    except (OSError, PdfRejectedError) as error:
+        logger.warning("sample not read ahead", extra={"error_code": type(error).__name__})
 
 
 async def _guard_and_log(
