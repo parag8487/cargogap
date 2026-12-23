@@ -4,6 +4,7 @@ import { useScenario, type ScenarioEvents } from "../../api/queries";
 import type { Blocker, Capabilities, CaseDetail } from "../../api/schema";
 import { Tabs } from "../../components/Tabs";
 import { useDebounced } from "../../lib/use-debounced";
+import { useTitle } from "../../lib/use-title";
 import type { View } from "../../lib/use-url-state";
 import { ComparisonMatrix } from "../agreements/ComparisonMatrix";
 import { EvidencePanel, type Selection } from "../agreements/EvidencePanel";
@@ -27,9 +28,18 @@ export function Workspace({ detail, capabilities, view, onView, onDocument }: Wo
   const [selection, setSelection] = useState<Selection>({ role: "sale", field: "start_rule" });
   const [panel, setPanel] = useState<Panel>("evidence");
   const [scenario, setScenario] = useState<ScenarioEvents | null>(null);
+  useTitle(detail.cargo_ref);
   const settled = useDebounced(scenario, 250);
-  const result = useScenario(detail.id, detail.revision, scenario && settled);
-  const active = scenario ? { result: result.data, error: result.error } : null;
+  // The first question is asked at once. Later ones wait until the edits pause.
+  const asked = scenario && (settled ?? scenario);
+  const result = useScenario(detail.id, detail.revision, asked);
+  const active = scenario
+    ? {
+        result: result.data,
+        error: result.error,
+        pending: result.isFetching || asked !== scenario,
+      }
+    : null;
 
   function resolve(blocker: Blocker) {
     const agreement = detail.agreements.find((item) => item.role === blocker.role);

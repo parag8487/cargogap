@@ -20,7 +20,8 @@ interface ClocksProps {
 /** When each agreement starts charging for time, and what happens if the events change. */
 export function Clocks({ detail, scenario, result, onScenario }: ClocksProps) {
   const [asTable, setAsTable] = useState(false);
-  const trace = scenario ? result?.result?.trace : detail.assessment?.trace;
+  const answer = result?.result ?? (result?.pending === false ? null : detail.assessment);
+  const trace = answer?.trace;
   const hasClocks = trace !== undefined && trace.legs.length > 0;
   const outdated = !scenario && hasClocks && detail.assessment?.stale_at != null;
   const confirmed = detail.events.confirmed;
@@ -108,9 +109,11 @@ export function Clocks({ detail, scenario, result, onScenario }: ClocksProps) {
           )
         ) : (
           <p className="rounded-sm border border-dashed border-line-strong px-4 py-8 text-center text-sm text-ink-2">
-            {scenario
-              ? "The clocks appear once the scenario has every event it needs."
-              : "The clocks appear after the first calculation."}
+            {result?.error
+              ? "The clocks return once the problem above is solved."
+              : scenario
+                ? "The clocks appear once the scenario has every event it needs."
+                : "The clocks appear after the first calculation."}
           </p>
         )}
       </div>

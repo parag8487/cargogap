@@ -7,10 +7,13 @@ import { Button } from "../../components/Button";
 import { ErrorNotice, Notice } from "../../components/Notice";
 import { cx } from "../../lib/cx";
 import { formatAmount, formatMoment, isZero } from "../../lib/format";
+import { ROLE_LABELS } from "../../lib/labels";
 
 export interface ActiveScenario {
   result: Scenario | undefined;
   error: Error | null;
+  /** The figures shown do not answer the latest edit yet. */
+  pending: boolean;
 }
 
 interface CaseBandProps {
@@ -24,7 +27,8 @@ export function CaseBand({ detail, scenario, readOnly, onResolve }: CaseBandProp
   const { assessment, readiness } = detail;
   const calculate = useCalculate(detail.id);
   const stale = assessment?.stale_at != null;
-  const shown = scenario ? scenario.result : assessment;
+  // Until the first answer arrives, the confirmed result stays in place instead of a blank.
+  const shown = scenario ? (scenario.result ?? (scenario.pending ? assessment : null)) : assessment;
   const blockers = scenario ? (scenario.result?.blockers ?? []) : readiness.blockers;
   const needsCalculation = !scenario && readiness.ready && (!assessment || stale);
 
@@ -38,7 +42,7 @@ export function CaseBand({ detail, scenario, readOnly, onResolve }: CaseBandProp
       className={cx("border-b bg-surface", scenario ? "border-accent" : "border-line")}
     >
       <div className="flex flex-wrap items-stretch gap-x-8 gap-y-4 px-4 py-3">
-        <div className="min-w-52">
+        <div className="min-w-0 basis-52 wrap-anywhere">
           <h1 className="text-lg font-semibold">{detail.cargo_ref}</h1>
           <p className="text-sm text-ink-2">
             {detail.commodity}, {detail.vessel}
@@ -53,7 +57,7 @@ export function CaseBand({ detail, scenario, readOnly, onResolve }: CaseBandProp
           noRecovery={shown?.trace.legs.some(
             (leg) => leg.role === "sale" && leg.applicability === "not_applicable",
           )}
-          dimmed={!scenario && stale}
+          dimmed={scenario ? scenario.pending : stale}
           note={<StatementNote detail={detail} scenario={scenario} />}
         />
       </div>
@@ -200,7 +204,9 @@ function StatementNote({
     return (
       <span className="font-medium text-accent-strong">
         What-if, not saved.
-        {baseline != null && ` Confirmed events give USD ${formatAmount(baseline)}.`}
+        {scenario.pending
+          ? " Recalculating."
+          : baseline != null && ` Confirmed events give USD ${formatAmount(baseline)}.`}
       </span>
     );
   }
@@ -248,6 +254,10 @@ function BlockerList({ blockers, scenario, onResolve }: BlockerListProps) {
                 }}
               >
                 Open
+                <span className="sr-only">
+                  {" "}
+                  {blocker.role ? ROLE_LABELS[blocker.role] : "port events"}
+                </span>
                 <ArrowRight aria-hidden className="size-3.5" />
               </Button>
             )}
