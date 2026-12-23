@@ -1,15 +1,16 @@
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { useDocument } from "../../api/queries";
 import type { Capabilities, CaseDetail, DocumentDetail, Span, TermField } from "../../api/schema";
 import { Button } from "../../components/Button";
+import { DownloadButton } from "../../components/DownloadButton";
 import { ErrorNotice } from "../../components/Notice";
+import { Pager } from "../../components/Pager";
 import { StatusTag, Tag } from "../../components/Tag";
-import { cx } from "../../lib/cx";
 import { formatMoment } from "../../lib/format";
 import { FIELD_LABELS } from "../../lib/labels";
-import { saveFile } from "../../lib/save-file";
+import { useTitle } from "../../lib/use-title";
 import { WorkspaceSkeleton } from "../cases/WorkspaceSkeleton";
 import { ExtractionBar } from "./ExtractionBar";
 import { PageView } from "./PageView";
@@ -57,6 +58,7 @@ function Review({
   capabilities,
   onClose,
 }: Omit<DocumentReviewProps, "documentId"> & { document: DocumentDetail }) {
+  useTitle(document.label, detail.cargo_ref);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [request, setRequest] = useState(0);
   const [page, setPage] = useState(1);
@@ -92,20 +94,16 @@ function Review({
         <h1 className="text-lg font-semibold">{document.label}</h1>
         <StatusTag status={document.status} />
         {document.operative && <Tag>In force</Tag>}
-        <p className="min-w-0 truncate text-xs text-ink-3">
+        <p className="min-w-0 flex-1 basis-64 truncate text-xs text-ink-3">
           {document.filename}, uploaded {formatMoment(document.uploaded_at)} by{" "}
           {document.uploaded_by}
         </p>
-        <Button
-          tone="quiet"
-          icon={Download}
-          className="ml-auto max-sm:ml-0"
-          onClick={() =>
-            void saveFile(`/cases/${detail.id}/documents/${document.id}/file`, document.filename)
-          }
+        <DownloadButton
+          path={`/cases/${detail.id}/documents/${document.id}/file`}
+          filename={document.filename}
         >
           Original PDF
-        </Button>
+        </DownloadButton>
       </div>
       <div className="grid flex-1 lg:grid-cols-[minmax(0,1fr)_29rem]">
         <section
@@ -116,7 +114,7 @@ function Review({
           <div className="mx-auto flex h-full max-w-4xl flex-col gap-2">
             <div className="flex min-h-8 items-center gap-3 text-sm">
               {picking ? (
-                <p role="status" className="font-medium text-accent-strong">
+                <p role="status" className="min-w-0 flex-1 font-medium text-accent-strong">
                   Choose the paragraph that{" "}
                   {picking.target === "acceptance"
                     ? "records acceptance"
@@ -124,7 +122,9 @@ function Review({
                   .
                 </p>
               ) : (
-                <p className="text-ink-2">Select a citation to find it on the page.</p>
+                <p className="min-w-0 flex-1 text-ink-2">
+                  Select a citation to find it on the page.
+                </p>
               )}
               {picking && (
                 <Button
@@ -137,26 +137,7 @@ function Review({
                 </Button>
               )}
               {document.page_count > 1 && (
-                <nav aria-label="Pages" className="ml-auto flex gap-1">
-                  {Array.from({ length: document.page_count }, (_, index) => index + 1).map(
-                    (number) => (
-                      <button
-                        key={number}
-                        type="button"
-                        aria-current={number === page ? "page" : undefined}
-                        onClick={() => {
-                          setPage(number);
-                        }}
-                        className={cx(
-                          "h-7 min-w-7 rounded-sm px-1.5",
-                          number === page ? "bg-accent text-white" : "hover:bg-sunken",
-                        )}
-                      >
-                        {number}
-                      </button>
-                    ),
-                  )}
-                </nav>
+                <Pager page={page} count={document.page_count} onPage={setPage} />
               )}
             </div>
             <PageView
