@@ -141,3 +141,24 @@ test("on a phone, choosing a citation brings the page back into view", async ({ 
 
   await expect(viewer).toBeInViewport({ ratio: 0.5 });
 });
+
+test("a proposal replaces typed terms only after the reviewer agrees", async ({ page }) => {
+  await openFreshSample(page);
+  await openRecords(page);
+  await upload(page, "Sale", "Add version", "alternates/sale-lower-rate.pdf");
+  const port = page.getByLabel("Discharge port");
+  const match = page.getByRole("button", { name: "Match known wording" });
+  const question = page.getByRole("dialog", { name: "Replace what you typed?" });
+  await port.fill("Port Meridian, berth 4");
+
+  await match.click();
+  await question.getByRole("button", { name: "Keep my entries" }).click();
+  await expect(question).toBeHidden();
+  await expect(match).toBeFocused();
+  await expect(port).toHaveValue("Port Meridian, berth 4");
+
+  await match.click();
+  await question.getByRole("button", { name: "Replace them" }).click();
+  await expect(page.getByText(/Last proposal: Wording rules/)).toBeVisible();
+  await expect(port).toHaveValue("Port Meridian");
+});

@@ -75,7 +75,7 @@ def check_revision(case: Case, expected: int) -> None:
     if case.revision != expected:
         raise ConflictError(
             "stale_revision",
-            "This case changed since you opened it. Reload it and check the change first.",
+            "This case changed since you opened it. Check the change, then try again.",
         )
 
 

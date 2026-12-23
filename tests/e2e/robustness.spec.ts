@@ -1,8 +1,17 @@
 /** Mistakes, bad links and failures: the interface has to survive them and say what to do. */
 
 import { expect, test, type Page } from "@playwright/test";
+import { copyFileSync, utimesSync } from "node:fs";
 
-import { exposure, figure, openFreshSample, openRecords, upload } from "./app";
+import {
+  exposure,
+  figure,
+  fixture,
+  importEvents,
+  openFreshSample,
+  openRecords,
+  upload,
+} from "./app";
 import { SERVERS } from "./servers";
 
 const hoses = (page: Page) => page.getByLabel("Hoses disconnected, hours after NOR");
@@ -184,4 +193,125 @@ test("the open case stays open when a newer one appears", async ({ page }) => {
 
   await expect(page.getByText("Decision recorded.")).toBeVisible();
   await expect(picker).toHaveValue(opened);
+});
+
+/** A refused import changes nothing, but afterwards the page reads the case and the list again. */
+async function refreshCase(page: Page): Promise<void> {
+  await openRecords(page);
+  await importEvents(page, "alternates/sof-ambiguous-dates.csv");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("alert")).toContainText("NOR tendered");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  // The refusal stays beside the port events, so leave them.
+  await page.getByRole("tab", { name: "Comparison" }).click();
+}
+
+async function draftDecision(page: Page): Promise<void> {
+  await page.getByRole("tab", { name: "Decision" }).click();
+  await page.getByLabel("Refer to contracts").check();
+  await page.getByLabel("Reason").fill("Align the start rule.");
+}
+
+test("a decision is not recorded over a change made elsewhere until it was mentioned", async ({
+  page,
+}) => {
+  await openFreshSample(page);
+  await draftDecision(page);
+  const path = `/api/cases/${new URL(page.url()).searchParams.get("case") ?? ""}`;
+  const { revision } = (await (await page.request.get(path)).json()) as { revision: number };
+  const elsewhere = await page.request.post(`${path}/decisions`, {
+    data: {
+      expected_revision: revision,
+      assessment_id: null,
+      disposition: "clarification_requested",
+      rationale: "Recorded in another window.",
+    },
+  });
+  expect(elsewhere.status()).toBe(201);
+  await refreshCase(page);
+  await expect(page.getByRole("banner")).toContainText("Clarification needed");
+
+  const button = page.getByRole("button", { name: "Record decision" });
+  await button.click();
+  await expect(page.getByRole("alert")).toContainText("changed since you opened it");
+  await expect(page.getByLabel("Reason")).toHaveValue("Align the start rule.");
+  await expect(page.getByRole("banner")).toContainText("Clarification needed");
+
+  await button.click();
+  await expect(page.getByText("Decision recorded.")).toBeVisible();
+  await expect(page.getByRole("banner")).toContainText("Referred to contracts");
+});
+
+test("a half-written decision waits while the evidence is checked", async ({ page }) => {
+  await openFreshSample(page);
+  await draftDecision(page);
+
+  await page.getByRole("tab", { name: "History" }).click();
+  await page.getByRole("button", { name: /NOR \+ 6 h, or discharge if earlier/ }).click();
+  await expect(page.getByRole("tabpanel", { name: "Evidence" })).toBeVisible();
+  await page.getByRole("tab", { name: "Decision" }).click();
+  await expect(page.getByLabel("Refer to contracts")).toBeChecked();
+  await expect(page.getByLabel("Reason")).toHaveValue("Align the start rule.");
+
+  await page.getByRole("button", { name: "Record decision" }).click();
+  await expect(page.getByText("Decision recorded.")).toBeVisible();
+  await page.getByRole("tab", { name: "Evidence" }).click();
+  await page.getByRole("tab", { name: "Decision" }).click();
+  await expect(page.getByLabel("Refer to contracts")).not.toBeChecked();
+  await expect(page.getByLabel("Reason")).toHaveValue("");
+});
+
+test("a failed refresh in the background does not take the page away", async ({ page }) => {
+  await openFreshSample(page);
+  await draftDecision(page);
+  await page.route("**/api/cases", (route) => route.fulfill({ status: 500, body: "" }));
+  const failed = page.waitForResponse(
+    (response) => response.url().endsWith("/api/cases") && response.status() === 500,
+  );
+
+  await refreshCase(page);
+  await failed;
+
+  await expect(page.getByLabel("Reason")).toHaveValue("Align the start rule.");
+  await expect(exposure(page)).toHaveText("USD25,000.00");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("a server that is still waking up is asked again", async ({ page }) => {
+  await openFreshSample(page);
+  let refused = 0;
+  await page.route("**/api/cases", async (route) => {
+    if (refused > 0) return route.continue();
+    refused += 1;
+    return route.fulfill({ status: 503, body: "" });
+  });
+
+  await page.reload();
+
+  await expect(page.getByRole("heading", { name: "When each clock runs" })).toBeVisible();
+  expect(refused).toBe(1);
+});
+
+test("a file that changed after it was chosen has to be chosen again", async ({
+  page,
+}, testInfo) => {
+  await openFreshSample(page);
+  await openRecords(page);
+  const path = testInfo.outputPath("sale-lower-rate.pdf");
+  copyFileSync(fixture("alternates/sale-lower-rate.pdf"), path);
+  const sale = page.getByRole("region", { name: "Sale", exact: true });
+  await sale.getByRole("button", { name: "Add version" }).click();
+  const dialog = page.getByRole("dialog");
+  await page.getByLabel("PDF file").setInputFiles(path);
+
+  // Browsers compare the time of the last change in whole seconds.
+  const later = new Date(Date.now() + 60_000);
+  utimesSync(path, later, later);
+  await dialog.getByRole("button", { name: "Upload" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Choose it again");
+  await expect(dialog.getByRole("button", { name: "Upload" })).toBeDisabled();
+
+  await page.getByLabel("PDF file").setInputFiles(path);
+  await dialog.getByRole("button", { name: "Upload" }).click();
+  await expect(page.getByRole("heading", { name: "Sales agreement v2" })).toBeVisible();
 });
