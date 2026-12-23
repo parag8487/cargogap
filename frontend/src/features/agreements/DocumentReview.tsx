@@ -58,6 +58,7 @@ function Review({
   onClose,
 }: Omit<DocumentReviewProps, "documentId"> & { document: DocumentDetail }) {
   const [highlight, setHighlight] = useState<string | null>(null);
+  const [request, setRequest] = useState(0);
   const [page, setPage] = useState(1);
   const [picking, setPicking] = useState<Picking | null>(null);
 
@@ -73,6 +74,7 @@ function Review({
     if (!span) return;
     setPage(span.page);
     setHighlight(span.id);
+    setRequest((count) => count + 1);
     reveal();
   }
 
@@ -164,6 +166,7 @@ function Review({
               page={page}
               spans={document.spans}
               highlight={highlight}
+              request={request}
               onPick={
                 picking
                   ? (span) => {

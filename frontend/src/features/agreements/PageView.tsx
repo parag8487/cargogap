@@ -13,6 +13,8 @@ interface PageViewProps {
   spans: Span[];
   /** Paragraph to mark and scroll to. */
   highlight: string | null;
+  /** Counts the times a paragraph was asked for, so asking again scrolls back to it. */
+  request?: number;
   /** When given, every paragraph can be chosen as evidence. */
   onPick?: ((span: Span) => void) | undefined;
   zoom?: number;
@@ -27,6 +29,7 @@ export function PageView({
   page,
   spans,
   highlight,
+  request = 0,
   onPick,
   zoom = 1,
   className,
@@ -37,14 +40,10 @@ export function PageView({
   const onPage = spans.filter((span) => span.page === page);
   const target = onPage.find((span) => span.id === highlight);
 
-  function reveal() {
-    const element = frame.current;
-    if (!element || !target) return;
-    const middle = ((target.y0 + target.y1) / 2) * element.scrollHeight;
-    element.scrollTop = middle - element.clientHeight / 2;
-    element.scrollLeft = target.x0 * element.scrollWidth - 10;
-  }
-  useEffect(reveal);
+  // Only a new target or request scrolls the page. Otherwise it stays where the reviewer left it.
+  useEffect(() => {
+    centre(frame.current, target);
+  }, [target, request]);
 
   if (image.error) return <ErrorNotice error={image.error} />;
   return (
@@ -57,18 +56,20 @@ export function PageView({
       aria-label={`${label}, page ${page}`}
       className={cx("relative overflow-auto rounded-sm border border-line-strong", className)}
     >
-      <div className="relative" style={{ width: `${zoom * 100}%` }}>
+      <div className="relative" style={url ? { width: `${zoom * 100}%` } : undefined}>
         {url ? (
           <img
             src={url}
             alt={`Page ${page} of ${label}`}
-            onLoad={reveal}
+            onLoad={() => {
+              centre(frame.current, target);
+            }}
             className="block w-full"
           />
         ) : (
-          <div role="status" className="aspect-[1/1.414] p-3 text-sm text-ink-3">
+          <p role="status" className="p-3 text-sm text-ink-3">
             Loading page {page}
-          </div>
+          </p>
         )}
         {url &&
           onPage.map((span) => {
@@ -110,6 +111,13 @@ export function PageView({
       </div>
     </div>
   );
+}
+
+function centre(frame: HTMLElement | null, span: Span | undefined) {
+  if (!frame || !span) return;
+  const middle = ((span.y0 + span.y1) / 2) * frame.scrollHeight;
+  frame.scrollTop = middle - frame.clientHeight / 2;
+  frame.scrollLeft = span.x0 * frame.scrollWidth - 10;
 }
 
 function useObjectUrl(blob: Blob | undefined): string | null {
