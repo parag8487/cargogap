@@ -99,9 +99,9 @@ def score(case: Case, outcome: Outcome, paragraphs: Sequence[Paragraph]) -> Scor
             wrong.append(f"{name}: expected {expected[0]}, given {shown}")
 
     stated = {name: cited.value for name, cited in found.items() if name in TERM_FIELDS}
-    amount = _amount(case, stated, outcome.flags)
-    truth = _amount(case, {k: v[0] for k, v in case.expected.items() if k in TERM_FIELDS}, ())
-    cleared = amount is not None
+    amounts = _amounts(case, stated, outcome.flags)
+    truth = _amounts(case, {k: v[0] for k, v in case.expected.items() if k in TERM_FIELDS}, ())
+    cleared = amounts is not None
     return Score(
         case=case,
         fields_expected=len(case.expected),
@@ -111,7 +111,7 @@ def score(case: Case, outcome: Outcome, paragraphs: Sequence[Paragraph]) -> Scor
         fields_invented=invented,
         wrong=tuple(wrong),
         cleared=cleared,
-        amount_correct=amount == truth if cleared and case.concern is None else None,
+        amount_correct=amounts == truth if cleared and case.concern is None else None,
         outcome=outcome,
     )
 
@@ -145,8 +145,12 @@ def _equal(given: Any, expected: Any) -> bool:
     return bool(given == expected)
 
 
-def _amount(case: Case, stated: dict[str, Any], flags: tuple[str, ...]) -> Decimal | None:
-    """Potential exposure when this document joins an otherwise golden case, or None if blocked.
+def _amounts(
+    case: Case, stated: dict[str, Any], flags: tuple[str, ...]
+) -> tuple[Decimal | None, ...] | None:
+    """Each side's amount when this document joins an otherwise golden case, or None if blocked.
+
+    Comparing the sides matters: the exposure is floored at zero, so it can match by accident.
 
     The document would be cleared only if the real engine can calculate with it and nothing about
     it was flagged.
@@ -168,7 +172,7 @@ def _amount(case: Case, stated: dict[str, Any], flags: tuple[str, ...]) -> Decim
         _events(cargo, port),
     )
     calculated = result.status is AssessmentStatus.CALCULATED
-    return result.uncovered_exposure if calculated else None
+    return tuple(leg.amount for leg in result.legs) if calculated else None
 
 
 def _version(

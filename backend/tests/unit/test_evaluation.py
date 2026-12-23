@@ -7,7 +7,7 @@ import pytest
 from app.domain.terms import TERM_FIELDS, Role
 from app.extraction.candidates import CandidateTerms, Cited, Paragraph
 from evaluation.documents import CASES, Case, Split
-from evaluation.pacing import RATE_LIMITED, RETRY_WAITS, QuotaExhaustedError, patiently
+from evaluation.pacing import PROVIDER_BUSY, RETRY_WAITS, ProviderBusyError, patiently
 from evaluation.scoring import Outcome, Score, score, summarise
 
 
@@ -87,18 +87,33 @@ def test_wrong_values_and_citations_are_counted_separately() -> None:
     assert result.amount_correct is False
 
 
+def test_an_amount_is_wrong_when_a_floored_difference_would_hide_it() -> None:
+    # This sale recovers more than the charter costs, so the exposure is zero for either delay.
+    case = find("held-sale-columns")
+    candidate, paragraphs = perfect(case)
+    assert candidate.late_nor_delay_hours is not None
+    misread = candidate.late_nor_delay_hours.model_copy(update={"value": Decimal("6")})
+    altered = candidate.model_copy(update={"late_nor_delay_hours": misread})
+
+    result = score(case, Outcome(altered, (), 1), paragraphs)
+
+    assert result.cleared
+    assert result.amount_correct is False
+
+
 def test_labels_only_use_known_fields_and_roles() -> None:
     for case in CASES:
         assert set(case.expected) <= {"role", *TERM_FIELDS}
         assert isinstance(case.role, Role)
 
 
-def limited() -> Outcome:
-    return Outcome(None, ("model_failed",), 1, error=RATE_LIMITED)
+def refused(error: str) -> Outcome:
+    return Outcome(None, ("model_failed",), 1, error=error)
 
 
-def test_a_rate_limited_document_is_tried_again_after_a_wait() -> None:
-    outcomes = [limited(), limited(), Outcome(CandidateTerms(), (), 7)]
+@pytest.mark.parametrize("error", ["model_rate_limited", "model_unavailable"])
+def test_a_document_the_provider_was_too_busy_to_read_is_tried_again(error: str) -> None:
+    outcomes = [refused(error), refused(error), Outcome(CandidateTerms(), (), 7)]
     waits: list[float] = []
 
     result = patiently(lambda: outcomes.pop(0), wait=waits.append)
@@ -107,14 +122,16 @@ def test_a_rate_limited_document_is_tried_again_after_a_wait() -> None:
     assert waits == list(RETRY_WAITS[:2])
 
 
-def test_an_exhausted_quota_stops_the_run_instead_of_scoring_it_as_the_model_failing() -> None:
-    with pytest.raises(QuotaExhaustedError):
-        patiently(limited, wait=lambda _: None)
+@pytest.mark.parametrize("error", sorted(PROVIDER_BUSY))
+def test_a_busy_provider_stops_the_run_instead_of_being_scored_as_the_model(error: str) -> None:
+    with pytest.raises(ProviderBusyError, match=error):
+        patiently(lambda: refused(error), wait=lambda _: None)
 
 
-def test_other_failures_are_results_and_are_not_retried() -> None:
+@pytest.mark.parametrize("error", ["model_invalid_output", "model_timeout"])
+def test_other_failures_are_results_and_are_not_retried(error: str) -> None:
     waits: list[float] = []
-    failed = Outcome(None, ("model_failed",), 1, error="model_invalid_output")
+    failed = refused(error)
 
     assert patiently(lambda: failed, wait=waits.append) is failed
     assert waits == []

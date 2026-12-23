@@ -30,7 +30,7 @@ from app.integrations.pdf import PdfLimits, extract_paragraphs
 
 from .documents import CASES, Case, Split
 from .layouts import render
-from .pacing import QuotaExhaustedError, patiently
+from .pacing import ProviderBusyError, patiently
 from .scoring import Outcome, Score, score, summarise
 
 RESULTS = Path(__file__).parent / "results"
@@ -162,14 +162,17 @@ def main() -> int:
         with ThreadPoolExecutor(workers) as pool:
             try:
                 scores = list(pool.map(lambda case: evaluate(case, reader), cases))
-            except QuotaExhaustedError:
+            except ProviderBusyError as busy:
                 pool.shutdown(cancel_futures=True)
-                sys.exit("STOPPED: the provider's quota is used up. No partial score is reported.")
+                sys.exit(
+                    f"STOPPED: the provider kept refusing ({busy}). No partial score is given."
+                )
         everything += scores
         sys.stdout.write(report(f"{split.value.replace('_', '-')} set, {name}", scores) + "\n\n")
         if options.details:
             for item in scores:
                 state = "cleared" if item.cleared else f"held {list(item.outcome.flags)}"
+                state += f" ({item.outcome.error})" if item.outcome.error else ""
                 sys.stdout.write(f"{item.case.id}: {state}; concern: {item.case.concern}\n")
                 sys.stdout.writelines(f"    {line}\n" for line in item.wrong)
             sys.stdout.write("\n")
