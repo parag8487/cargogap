@@ -92,7 +92,6 @@ function EventEditor({ label, value, nor, changed, onChange }: EventEditorProps)
         />
         {nor && (
           <OffsetInput
-            key={value ?? "none"}
             label={`${label}, hours after NOR`}
             hours={value ? hoursBetween(nor, value) : null}
             onChange={(hours) => {
@@ -117,17 +116,27 @@ const MOST_HOURS = 10_000;
 /** Typing is kept locally until it is a number, so "-" or an empty box does not move the event. */
 function OffsetInput({ label, hours, onChange }: OffsetInputProps) {
   const id = useId();
-  const shown = hours === null ? "" : String(Number(hours.toFixed(2)));
+  const rounded = hours === null ? null : Number(hours.toFixed(2));
+  const shown = rounded === null ? "" : String(rounded);
   const [text, setText] = useState(shown);
+  const [source, setSource] = useState(shown);
   const [tooFar, setTooFar] = useState(false);
+  if (source !== shown) {
+    // This event or NOR moved, so the typed text no longer applies.
+    setSource(shown);
+    setText(shown);
+    setTooFar(false);
+  }
 
   function commit() {
     const value = Number(text);
     const usable = text.trim() !== "" && !Number.isNaN(value);
     const beyond = usable && Math.abs(value) > MOST_HOURS;
     setTooFar(beyond);
-    if (!usable) setText(shown);
-    else if (!beyond && value !== hours) onChange(value);
+    if (beyond) return;
+    setText(shown);
+    // The box shows rounded hours, so passing through it must not move the event to them.
+    if (usable && value !== rounded) onChange(value);
   }
 
   return (

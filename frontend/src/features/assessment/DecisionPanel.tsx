@@ -1,7 +1,8 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Sparkle } from "lucide-react";
-import { useState, type SubmitEvent } from "react";
+import { useEffect, useState, type SubmitEvent } from "react";
 
-import { useDecide, useExplain } from "../../api/queries";
+import { decisionDraftKey, useDecide, useExplain, useOpenedRevision } from "../../api/queries";
 import type { Assessment, Capabilities, CaseDetail, ReviewStatus } from "../../api/schema";
 import { Button } from "../../components/Button";
 import { TextAreaField } from "../../components/fields";
@@ -111,10 +112,32 @@ function explanationTitle({ uncovered_exposure, signed_difference }: Assessment)
   return isZero(signed_difference) ? "Why there is no difference" : "Why nothing is uncovered";
 }
 
+/** What was typed and the revision it was written against, kept while the panel shows other tabs. */
+interface DecisionDraft {
+  disposition: string;
+  rationale: string;
+  revision: number;
+}
+
 function DecisionForm({ detail, assessmentId, readOnly, scenarioActive }: DecisionFormProps) {
   const decide = useDecide(detail.id);
-  const [disposition, setDisposition] = useState<string>("");
-  const [rationale, setRationale] = useState("");
+  const cache = useQueryClient();
+  const [draft] = useState(() => cache.getQueryData<DecisionDraft>(decisionDraftKey(detail.id)));
+  const [disposition, setDisposition] = useState(draft?.disposition ?? "");
+  const [rationale, setRationale] = useState(draft?.rationale ?? "");
+  const revision = useOpenedRevision(detail, draft?.revision);
+  useEffect(() => {
+    const queryKey = decisionDraftKey(detail.id);
+    if (disposition || rationale) {
+      cache.setQueryData<DecisionDraft>(queryKey, {
+        disposition,
+        rationale,
+        revision: revision.opened,
+      });
+    } else {
+      cache.removeQueries({ queryKey });
+    }
+  }, [cache, detail.id, disposition, rationale, revision.opened]);
   const blocked = readOnly
     ? "This sample is read-only."
     : scenarioActive
@@ -125,7 +148,7 @@ function DecisionForm({ detail, assessmentId, readOnly, scenarioActive }: Decisi
     event.preventDefault();
     decide.mutate(
       {
-        expected_revision: detail.revision,
+        expected_revision: revision.expected(),
         assessment_id: assessmentId,
         disposition,
         rationale: rationale.trim(),
@@ -135,6 +158,7 @@ function DecisionForm({ detail, assessmentId, readOnly, scenarioActive }: Decisi
           setDisposition("");
           setRationale("");
         },
+        onError: revision.onError,
       },
     );
   }
