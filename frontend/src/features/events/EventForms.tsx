@@ -102,6 +102,7 @@ export function ManualEventsForm({ detail, onDone }: { detail: CaseDetail; onDon
             key={type}
             label={EVENT_LABELS[type]}
             value={times[type] ?? null}
+            hint="YYYY-MM-DD HH:MM"
             error={problems.find((problem) => problem.field === type)?.message}
             onChange={(value) => {
               setTimes({ ...times, [type]: value });

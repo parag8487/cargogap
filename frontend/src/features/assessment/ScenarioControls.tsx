@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import type { ScenarioEvents } from "../../api/queries";
 import type { EventSet, EventType } from "../../api/schema";
@@ -81,7 +81,7 @@ function EventEditor({ label, value, nor, changed, onChange }: EventEditorProps)
           </button>
         )}
       </p>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <TimeInput
           label={`${label}, date and time in UTC`}
           hideLabel
@@ -111,34 +111,56 @@ interface OffsetInputProps {
   onChange: (hours: number) => void;
 }
 
+/** More than a year. Anything longer is a typing error and could leave the calendar. */
+const MOST_HOURS = 10_000;
+
 /** Typing is kept locally until it is a number, so "-" or an empty box does not move the event. */
 function OffsetInput({ label, hours, onChange }: OffsetInputProps) {
-  const [text, setText] = useState(hours === null ? "" : String(Number(hours.toFixed(2))));
+  const id = useId();
+  const shown = hours === null ? "" : String(Number(hours.toFixed(2)));
+  const [text, setText] = useState(shown);
+  const [tooFar, setTooFar] = useState(false);
 
   function commit() {
     const value = Number(text);
-    if (text.trim() !== "" && Number.isFinite(value) && value !== hours) onChange(value);
+    const usable = text.trim() !== "" && !Number.isNaN(value);
+    const beyond = usable && Math.abs(value) > MOST_HOURS;
+    setTooFar(beyond);
+    if (!usable) setText(shown);
+    else if (!beyond && value !== hours) onChange(value);
   }
 
   return (
-    <span className="relative">
-      <span aria-hidden className="absolute inset-y-0 left-2 flex items-center text-sm text-ink-3">
-        T+
+    <>
+      <span className="relative">
+        <span
+          aria-hidden
+          className="absolute inset-y-0 left-2 flex items-center text-sm text-ink-3"
+        >
+          T+
+        </span>
+        <input
+          type="number"
+          step="any"
+          aria-label={label}
+          aria-invalid={tooFar || undefined}
+          aria-describedby={tooFar ? id : undefined}
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+          }}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") commit();
+          }}
+          className="h-8 w-20 rounded-sm border border-line-strong bg-surface pr-1 pl-7 text-sm hover:border-ink-3 aria-invalid:border-bad"
+        />
       </span>
-      <input
-        type="number"
-        step="any"
-        aria-label={label}
-        value={text}
-        onChange={(event) => {
-          setText(event.target.value);
-        }}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") commit();
-        }}
-        className="h-8 w-20 rounded-sm border border-line-strong bg-surface pr-1 pl-7 text-sm hover:border-ink-3"
-      />
-    </span>
+      {tooFar && (
+        <p id={id} className="basis-full text-xs text-bad">
+          Use up to 10,000 hours.
+        </p>
+      )}
+    </>
   );
 }
