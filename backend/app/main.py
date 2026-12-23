@@ -51,7 +51,7 @@ _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 #: Room for the multipart fields that travel with a file.
 _FORM_OVERHEAD_BYTES = 64 * 1024
 _GUEST_COOKIE_SECONDS = 90 * 24 * 60 * 60
-#: Shorter than the ten quiet minutes after which a free host puts a database to sleep.
+#: Often enough to keep a database awake that would sleep after ten quiet minutes.
 _TIDY_SECONDS = 4 * 60
 
 

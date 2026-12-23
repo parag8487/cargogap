@@ -4,7 +4,7 @@
 
 CargoGap compares the discharge demurrage terms in one oil cargo's purchase agreement, charterparty and sale agreement. It shows how much charter demurrage the sale would not recover, which clause causes the difference, and what is still missing before anyone should rely on the figure.
 
-**[Open the live demo](https://cargogap-production.up.railway.app)**. It needs no account, and a short tour explains the screen. Or follow the [90-second demo](#90-second-demo).
+**[Open the live demo](https://cargogap-production.up.railway.app)**. It needs no account, and a short tour explains the screen. The free host puts the server to sleep after ten quiet minutes, so the first page can then take about 20 seconds. Or follow the [90-second demo](#90-second-demo).
 
 In the sample cargo both contracts charge USD 20,000 a day, but their clocks start at different times:
 
@@ -40,6 +40,7 @@ One container and one PostgreSQL database are enough. The container listens on `
 | `CARGOGAP_ALLOWED_HOSTS` | your public host name, plus any name the host uses for health checks |
 | `CARGOGAP_AUTH_MODE` | `guest`: every browser gets a private workspace with limits |
 | `CARGOGAP_STORAGE` | `database`: uploaded documents survive restarts |
+| `CARGOGAP_DATABASE_POOL` | `false` where the host puts an idle server to sleep |
 
 Point the health check at `/api/health`. The four `CARGOGAP_LLM_*` variables are optional.
 
