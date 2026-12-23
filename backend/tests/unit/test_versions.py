@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 
-from app.domain.terms import Role, TermValues
+from app.domain.terms import Role, StartRule, TermValues
 from app.domain.versions import AgreementTerms, VersionKind, VersionTerms, resolve_agreement
 
 from .builders import sale_terms, version
@@ -110,3 +110,24 @@ def test_a_stated_value_without_evidence_blocks() -> None:
     bare = version("sale-v1", sale_terms(), evidence={})
 
     assert "evidence_missing" in codes(resolve(bare))
+
+
+def test_a_fixed_start_rule_beside_a_separate_late_delay_blocks() -> None:
+    fixed = StartRule.NOR_DELAY_OR_DISCHARGE
+    contradictory = version("sale-v1", sale_terms(start_rule=fixed))
+
+    assert codes(resolve(contradictory)) == ["contradictory_start_terms"]
+
+    base = version("sale-v1", sale_terms(start_rule=fixed, late_nor_delay_hours=None))
+    assert codes(resolve(base, amendment("a1", "6"))) == ["contradictory_start_terms"]
+
+
+def test_an_amendment_may_replace_a_conditional_rule_with_a_fixed_one() -> None:
+    replacement = version(
+        "a1",
+        TermValues(start_rule=StartRule.NOR_DELAY_OR_DISCHARGE, nor_delay_hours=Decimal("6")),
+        kind=VersionKind.AMENDMENT,
+        amends_id="sale-v1",
+    )
+
+    assert codes(resolve(BASE, replacement)) == []

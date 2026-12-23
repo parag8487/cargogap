@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from .blockers import Blocker
-from .terms import FIELD_LABELS, TERM_FIELDS, Role, TermValues
+from .terms import FIELD_LABELS, TERM_FIELDS, Role, StartRule, TermValues
 
 
 class VersionKind(StrEnum):
@@ -100,7 +100,11 @@ def resolve_agreement(role: Role, versions: Sequence[VersionTerms]) -> Agreement
         if version.kind is VersionKind.AMENDMENT and version.amends_id == base.document_id
     ]
     operative = [base, *amendments]
-    blockers = [*_document_blockers(role, operative), *_conflicts(role, amendments)]
+    blockers = [
+        *_document_blockers(role, operative),
+        *_conflicts(role, amendments),
+        *_contradictory_start(role, operative),
+    ]
 
     values: dict[str, object] = {}
     sources: dict[str, TermSource] = {}
@@ -172,6 +176,36 @@ def _conflicts(role: Role, amendments: Sequence[VersionTerms]) -> list[Blocker]:
                     "Reject one amendment, or record which one supersedes the other.",
                     role,
                     name,
+                )
+            )
+    return blockers
+
+
+def _contradictory_start(role: Role, operative: Sequence[VersionTerms]) -> list[Blocker]:
+    """A separate delay for a late NOR means the start rule cannot be a fixed one.
+
+    An amendment may replace a conditional rule with a fixed one, which retires the old late
+    delay. So each late delay is checked against the rule in force where it is stated.
+    """
+    blockers = []
+    rule: StartRule | None = None
+    for version in operative:
+        if version.terms is None:
+            continue
+        rule = version.terms.start_rule or rule
+        if (
+            rule is StartRule.NOR_DELAY_OR_DISCHARGE
+            and version.terms.late_nor_delay_hours is not None
+        ):
+            blockers.append(
+                Blocker(
+                    "contradictory_start_terms",
+                    f"{version.label} has a separate delay for a late NOR, but its start rule "
+                    "is recorded as one fixed delay.",
+                    "Choose the start rule that depends on the discharge window, or clear the "
+                    "late delay if the document does not state one.",
+                    role,
+                    "start_rule",
                 )
             )
     return blockers
