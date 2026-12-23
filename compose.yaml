@@ -1,5 +1,6 @@
 # Local, single-host setup. Every port is bound to loopback on purpose: the default
 # "local" auth mode has no login. See README before exposing this to a network.
+# Default ports stay below 49152: Windows reserves random blocks above it after a restart.
 name: cargogap
 
 services:
@@ -32,7 +33,7 @@ services:
       POSTGRES_PASSWORD: ${CARGOGAP_DB_PASSWORD:-cargogap-local}
       POSTGRES_DB: cargogap
     ports:
-      - "127.0.0.1:${CARGOGAP_DB_PORT:-55432}:5432"
+      - "127.0.0.1:${CARGOGAP_DB_PORT:-15432}:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -52,7 +53,7 @@ services:
       POSTGRES_PASSWORD: cargogap-test
       POSTGRES_DB: cargogap
     ports:
-      - "127.0.0.1:${CARGOGAP_TEST_DB_PORT:-55433}:5432"
+      - "127.0.0.1:${CARGOGAP_TEST_DB_PORT:-15433}:5432"
     tmpfs:
       - /var/lib/postgresql/data:size=1g
     healthcheck:

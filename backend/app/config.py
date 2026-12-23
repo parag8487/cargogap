@@ -38,7 +38,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    database_url: str = "postgresql+psycopg://cargogap:cargogap-local@127.0.0.1:55432/cargogap"
+    database_url: str = "postgresql+psycopg://cargogap:cargogap-local@127.0.0.1:15432/cargogap"
     data_dir: Path = REPOSITORY_ROOT / "data"
     fixtures_dir: Path = REPOSITORY_ROOT / "fixtures"
     frontend_dir: Path = REPOSITORY_ROOT / "frontend" / "dist"
