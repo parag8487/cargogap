@@ -27,6 +27,8 @@ const SHORT_EVENTS: Partial<Record<EventType, string>> = {
   discharge_commenced: "Discharge starts",
   hoses_disconnected: "Hoses off",
 };
+/** Narrower bars than this are too small to point at, so they are described but not focusable. */
+const SMALLEST_TARGET = 26;
 const LANE_NAMES = {
   charter: { name: "Charterparty", detail: "owed" },
   sale: { name: "Sale", detail: "recoverable" },
@@ -160,15 +162,23 @@ function SegmentBar({ segment, nor, lane, room, rate }: SegmentBarProps) {
   const range = `${formatOffset(nor, start_at)} to ${formatOffset(nor, end_at)}`;
   const text = visibleLabel(kind, formatHours(hours), rate, room);
   const alignRight = segment.left > 50;
+  const place = { left: `${segment.left}%`, width: `${segment.width}%` };
+  const description = `${lane}, ${SEGMENT_NAMES[kind].toLowerCase()}: ${formatHours(hours)}, ${range}`;
 
+  if (room < SMALLEST_TARGET) {
+    return (
+      <div role="img" aria-label={description} className="absolute inset-y-0.5" style={place}>
+        <span
+          className={cx("absolute inset-y-0 right-px left-px rounded-[2px]", SEGMENT_FILLS[kind])}
+        />
+      </div>
+    );
+  }
   return (
-    <div
-      className="absolute inset-y-0.5"
-      style={{ left: `${segment.left}%`, width: `${segment.width}%` }}
-    >
+    <div className="absolute inset-y-0.5" style={place}>
       <button
         type="button"
-        aria-label={`${text || SEGMENT_NAMES[kind]}. ${lane}, ${SEGMENT_NAMES[kind].toLowerCase()}: ${formatHours(hours)}, ${range}`}
+        aria-label={`${text || SEGMENT_NAMES[kind]}. ${description}`}
         onMouseEnter={() => {
           setOpen(true);
         }}

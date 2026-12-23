@@ -151,7 +151,7 @@ function EventTable({ set }: { set: EventSet }) {
   const nor = set.events.find((event) => event.event === "nor_tendered")?.occurred_at;
   return (
     <div className="relative mt-1 overflow-x-auto">
-      <table className="w-full min-w-xl text-sm">
+      <table className="w-full text-sm sm:min-w-xl">
         <caption className="sr-only">Port events, version {set.version_no}</caption>
         <thead>
           <tr className="border-b border-line-strong text-left text-ink-2">
@@ -164,7 +164,7 @@ function EventTable({ set }: { set: EventSet }) {
             <th scope="col" className="py-1.5 pr-3 font-medium">
               From NOR
             </th>
-            <th scope="col" className="py-1.5 font-medium">
+            <th scope="col" className="py-1.5 font-medium max-sm:hidden">
               As recorded
             </th>
           </tr>
@@ -175,11 +175,17 @@ function EventTable({ set }: { set: EventSet }) {
               <th scope="row" className="py-1.5 pr-3 text-left font-medium">
                 {EVENT_LABELS[event.event]}
               </th>
-              <td className="py-1.5 pr-3 whitespace-nowrap">{formatMoment(event.occurred_at)}</td>
+              <td className="py-1.5 pr-3">
+                <span className="whitespace-nowrap">{formatMoment(event.occurred_at)}</span>
+                <span className="block text-xs text-ink-3 sm:hidden">
+                  Recorded as {event.original_text}
+                  {event.remark && `. ${event.remark}`}
+                </span>
+              </td>
               <td className="py-1.5 pr-3 whitespace-nowrap">
                 {nor ? formatOffset(nor, event.occurred_at) : ""}
               </td>
-              <td className="py-1.5 text-ink-2">
+              <td className="py-1.5 text-ink-2 max-sm:hidden">
                 {event.original_text}
                 {event.remark && <span className="block text-xs text-ink-3">{event.remark}</span>}
               </td>
