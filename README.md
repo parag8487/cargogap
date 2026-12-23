@@ -52,7 +52,7 @@ flowchart LR
 - **Rules calculate, people decide, models only propose.** No amount comes from a model. The engine uses integer seconds and `Decimal`, rounds each side half-up to the cent once, and subtracts the rounded amounts so the statement adds up.
 - **Every value cites a paragraph.** A proposed value whose quote is not on the cited page is dropped. A matching quote shows that the words exist, not that the reading is right, so a reviewer still approves it.
 - **Only accepted versions count.** Upload order is irrelevant. Accepted versions that disagree block the calculation.
-- **Unclear means blocked, never zero.** Missing events, unreviewed terms, unsupported clauses, wrong cargo or port, and early NOR all stop the calculation and say what would resolve it.
+- **Unclear means blocked, never zero.** Missing events, unreviewed or contradictory terms, unsupported clauses, wrong cargo or port, and early NOR all stop the calculation and say what would resolve it.
 - **Results are immutable.** A change marks the current result out of date. Recalculating adds a new one.
 
 The code is in `backend/app`: `domain` (framework-free rules), `services` (transactions), `extraction` (readers), `integrations` (PDF, storage, MCP), `persistence` and `api`. API docs are at `/api/docs`.
@@ -61,24 +61,33 @@ The code is in `backend/app`: `domain` (framework-free rules), `services` (trans
 
 Reading with a model is off until you set `CARGOGAP_LLM_PROVIDER` (`openai`, including compatible endpoints, or `anthropic`), `CARGOGAP_LLM_MODEL` and `CARGOGAP_LLM_API_KEY`. Keys belonging to other tools on your machine are ignored on purpose. When it is on, document text goes to that provider. Free tiers may use what you send to improve their products, so keep them to synthetic documents.
 
+Google's Gemini has a free tier and works through its OpenAI-compatible endpoint. `.env.example` has the settings.
+
 Runs have time, request, token and hourly limits. If a run fails, the interface says why and manual review still works.
 
 ## Measured results
 
-`python -m evaluation.run` scores a reader on 24 labeled synthetic documents. Eight share the fixtures' wording. Sixteen are held out, with six layouts and different phrasing.
+`python -m evaluation.run` scores a reader on 24 labeled synthetic documents. Eight share the fixtures' wording (development). Sixteen are held out, with six layouts and different phrasing.
 
-| Wording rules, no model | Development (8) | Held-out (16) |
-|---|---:|---:|
-| Fields read exactly | 63/63 | 29/124 |
-| Fields read wrongly | 0 | 3 |
-| Values given for unstated fields | 0 | 1 |
-| Concerning documents let through | 0/3 | 0/7 |
-| Concerning documents explicitly flagged | 2/3 | 2/7 |
-| Sound documents held back | 0/5 | 8/9 |
+| | Wording rules, development | Wording rules, held-out | Gemini 2.5 Flash, development | Gemini 2.5 Flash, held-out |
+|---|---:|---:|---:|---:|
+| Fields read exactly | 63/63 | 29/124 | 56/63 | **120/124** |
+| Fields read wrongly | 0 | 3 | 2 | 1 |
+| Values given for unstated fields | 0 | 1 | 0 | 2 |
+| Correct fields with the right citation | 63/63 | 29/29 | 53/56 | 109/120 |
+| Concerning documents let through | 0/3 | 0/7 | 0/3 | 0/7 |
+| Concerning documents explicitly flagged | 2/3 | 2/7 | 2/3 | 6/7 |
+| Sound documents held back | 0/5 | 8/9 | 2/5 | 3/9 |
+| Amounts correct, of sound documents cleared | 5/5 | 1/1 | 3/3 | 6/6 |
 
-The rules only know the wording they were written for. On new wording they stay safe mostly by reading too little, not by recognizing the problem. After the first held-out run, one fix stopped ordinary words being proposed as a port name. It did not change the number of fields read exactly.
+The model run is from 23 December 2026 on the free tier: `gemini-2.5-flash`, 24 of 24 readings completed, median 5.5 s each, 143,414 tokens in all. Newer Gemini models were overloaded that day, so this one was chosen for availability, before any scores were seen.
 
-**Live model evaluation: not run.** No provider was configured. Automated tests simulate the provider's replies, which checks how the application handles them and says nothing about model accuracy. To measure one, configure it and run with `--method model`.
+What the numbers mean:
+
+- The rules only know the wording they were written for. On new wording they stay safe mostly by reading too little.
+- The model copes with new wording, but it is not dependable alone. It often left out whether demurrage applies, and it sometimes chose the wrong start rule. That is why every value needs a citation and a reviewer.
+- Reviewing the first model run exposed two faults in this project. A fixed start rule beside a separate late delay was not blocked, and the benchmark compared a floored difference that could match by accident. Both were fixed before the run above. The prompt was not changed.
+- Results vary between runs, and 24 synthetic documents are a small sample. They do not predict accuracy on real contracts.
 
 ## Limits
 
