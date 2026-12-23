@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { ApiError, hasToken } from "./api/client";
 import { useCapabilities, useCase, useCases } from "./api/queries";
@@ -46,7 +47,12 @@ function Shell({ capabilities, cases }: { capabilities: Capabilities; cases: Cas
   const open = (caseId: string) => {
     navigate({ caseId, documentId: null, view: "comparison" });
   };
-  const caseId = url.caseId ?? cases[0]?.id ?? null;
+  // Without a case in the address, hold on to the first one shown. The list is sorted by latest
+  // change, so its first entry can become another case while someone is working.
+  const latest = cases[0]?.id ?? null;
+  const [home, setHome] = useState(latest);
+  if (home === null && latest !== null) setHome(latest);
+  const caseId = url.caseId ?? home;
 
   return (
     <div className="flex min-h-dvh flex-col">

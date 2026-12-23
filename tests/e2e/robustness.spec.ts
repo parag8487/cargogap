@@ -168,3 +168,20 @@ test("a sale that recovers more than the charter costs is not called equal", asy
   await page.getByRole("tab", { name: "Decision" }).click();
   await expect(page.getByRole("heading", { name: "Why nothing is uncovered" })).toBeVisible();
 });
+
+test("the open case stays open when a newer one appears", async ({ page }) => {
+  await openFreshSample(page);
+  await page.goto("/");
+  const picker = page.getByLabel("Cargo case");
+  await expect(exposure(page)).toBeVisible();
+  const opened = await picker.inputValue();
+
+  await page.request.post("/api/samples/golden?fresh=true");
+  await page.getByRole("tab", { name: "Decision" }).click();
+  await page.getByLabel("Refer to claims").check();
+  await page.getByLabel("Reason").fill("Claims should see this.");
+  await page.getByRole("button", { name: "Record decision" }).click();
+
+  await expect(page.getByText("Decision recorded.")).toBeVisible();
+  await expect(picker).toHaveValue(opened);
+});

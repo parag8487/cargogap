@@ -1,9 +1,15 @@
 """The seeded case: real files, real parsing, real database, engine-calculated figures."""
 
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+
+from app.errors import ConflictError
+from app.persistence.models import Case
+from app.services.assessments import calculate
 
 from .client import CaseClient
 
@@ -104,3 +110,33 @@ def test_samples_loaded_at_the_same_moment_do_not_collide(client: TestClient) ->
 
     assert [response.status_code for response in responses] == [201, 201, 201]
     assert len({response.json()["label"] for response in responses}) == 3
+
+
+def test_nobody_sees_a_sample_until_all_of_it_is_there(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sessions = client.app.state.session_factory  # type: ignore[attr-defined]
+    seen: list[int | None] = []
+
+    def spy(*arguments: Any) -> Any:
+        with sessions() as other:
+            seen.append(other.scalar(select(func.count()).select_from(Case)))
+        return calculate(*arguments)
+
+    monkeypatch.setattr("app.services.sample.calculate", spy)
+
+    assert client.post("/api/samples/golden").status_code == 201
+    assert seen == [0]
+    assert len(client.get("/api/cases").json()) == 1
+
+
+def test_a_sample_that_fails_halfway_leaves_nothing_behind(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_: Any) -> None:
+        raise ConflictError("stale_revision", "Simulated.")
+
+    monkeypatch.setattr("app.services.sample.calculate", fail)
+
+    assert client.post("/api/samples/golden").status_code == 409
+    assert client.get("/api/cases").json() == []

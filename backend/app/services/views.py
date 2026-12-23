@@ -131,7 +131,7 @@ def _document_views(session: Session, case: Case, inputs: CaseInputs) -> list[Do
     documents = session.scalars(
         select(DocumentVersion)
         .where(DocumentVersion.case_id == case.id)
-        .order_by(DocumentVersion.uploaded_at, DocumentVersion.version_no)
+        .order_by(DocumentVersion.uploaded_at, DocumentVersion.kind, DocumentVersion.version_no)
         .options(
             selectinload(DocumentVersion.agreement),
             selectinload(DocumentVersion.flags),

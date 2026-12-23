@@ -77,11 +77,32 @@ def load_sample(
     actor: Actor,
     fixtures: Path,
 ) -> Case:
-    """Create a new copy of the sample from the committed PDFs and statement of facts."""
-    golden = fixtures / "golden"
+    """Create a new copy of the sample from the committed PDFs and statement of facts.
+
+    The services commit after every step. Here those commits become savepoints of one transaction,
+    so nobody sees a half-built sample and a failure leaves nothing behind.
+    """
+    with (
+        session.connection().engine.begin() as connection,
+        Session(
+            connection, join_transaction_mode="create_savepoint", expire_on_commit=False
+        ) as steps,
+    ):
+        case_id = _build(steps, store, limits, max_bytes, actor, fixtures / "golden")
+    return session.get_one(Case, case_id)
+
+
+def _build(
+    session: Session,
+    store: DocumentStore,
+    limits: PdfLimits,
+    max_bytes: int,
+    actor: Actor,
+    golden: Path,
+) -> uuid.UUID:
     manifest = _Manifest.model_validate_json((golden / "reviewed-terms.json").read_bytes())
     seeder = Actor(_REVIEWER, actor.workspace)
-    # Held until the case is committed, so two requests cannot choose the same free name.
+    # Held until the sample is committed, so two requests cannot choose the same free name.
     session.execute(select(func.pg_advisory_xact_lock(func.hashtext(actor.workspace))))
     case = create_case(
         session,
@@ -128,7 +149,7 @@ def load_sample(
         ),
     )
     calculate(session, seeder, case.id, case.revision)
-    return case
+    return case.id
 
 
 def _approve(
