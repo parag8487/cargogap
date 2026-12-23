@@ -8,6 +8,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
+from functools import cached_property
 
 from fastapi import FastAPI, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -23,9 +24,11 @@ from app.errors import AppError, FieldProblem
 from app.integrations.pdf import PdfLimits, PdfRejectedError, extract_paragraphs, render_page
 from app.integrations.storage import DocumentStore, StorageError, open_store
 from app.logs import configure_logging
+from app.persistence.models import DocumentVersion
 from app.persistence.session import SessionFactory, build_engine, build_session_factory
-from app.services.actor import parse_tokens
-from app.services.extraction import LiveReader
+from app.schemas import AssessmentView, NarrativeView
+from app.services.actor import Actor, parse_tokens
+from app.services.extraction import LiveReader, Reading
 from app.services.guests import COOKIE, is_secret, new_secret, purge_guests
 from app.services.restart import settle
 
@@ -98,20 +101,45 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     return app
 
 
-def _live_reader(settings: Settings, sessions: SessionFactory) -> LiveReader | None:
-    if not settings.llm_configured:
-        return None
-    # The provider SDKs take seconds to import, so an instance without a model never loads them.
-    from app.extraction.agent import AgentLimits, AgentReader
-    from app.extraction.models import model_factory
+class _LateReader:
+    """The live model reader, built when it is first used.
 
-    build_model = model_factory(settings)
-    if build_model is None or settings.llm_model is None:
+    The provider SDKs take seconds to import. A server that starts for a visitor who only wants to
+    see the sample must not make them wait for that.
+    """
+
+    def __init__(self, settings: Settings, model_name: str, sessions: SessionFactory) -> None:
+        self.model_name = model_name
+        self._settings = settings
+        self._sessions = sessions
+
+    @cached_property
+    def _reader(self) -> LiveReader:
+        from app.extraction.agent import AgentLimits, AgentReader
+        from app.extraction.models import model_factory
+
+        settings = self._settings
+        build_model = model_factory(settings)
+        if build_model is None:
+            raise RuntimeError("no model is configured")
+        limits = AgentLimits(
+            settings.llm_timeout_seconds, settings.llm_max_requests, settings.llm_max_total_tokens
+        )
+        return AgentReader(build_model, self.model_name, self._sessions, limits)
+
+    def read(self, actor: Actor, case_id: uuid.UUID, document: DocumentVersion) -> Reading:
+        return self._reader.read(actor, case_id, document)
+
+    def narrate(
+        self, actor: Actor, case_id: uuid.UUID, assessment: AssessmentView
+    ) -> NarrativeView:
+        return self._reader.narrate(actor, case_id, assessment)
+
+
+def _live_reader(settings: Settings, sessions: SessionFactory) -> LiveReader | None:
+    if not (settings.llm_configured and settings.llm_model):
         return None
-    limits = AgentLimits(
-        settings.llm_timeout_seconds, settings.llm_max_requests, settings.llm_max_total_tokens
-    )
-    return AgentReader(build_model, settings.llm_model, sessions, limits)
+    return _LateReader(settings, settings.llm_model, sessions)
 
 
 def _serve_frontend(app: FastAPI, settings: Settings) -> None:

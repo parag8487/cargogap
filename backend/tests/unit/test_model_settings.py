@@ -1,5 +1,8 @@
 """The application only ever uses its own model configuration."""
 
+import subprocess
+import sys
+
 import pytest
 from pydantic import SecretStr
 
@@ -84,3 +87,21 @@ def test_a_hosting_platforms_database_address_is_accepted(scheme: str) -> None:
     assert settings.database_url == (
         "postgresql+psycopg://app@db.internal:5432/app?sslmode=require"
     )
+
+
+def test_a_server_with_a_model_starts_without_loading_the_provider_libraries() -> None:
+    """They take seconds to load, and a sleeping demo starts again for every new visitor."""
+    script = (
+        "import sys\n"
+        "from app.config import Settings\n"
+        "from app.main import create_app\n"
+        "app = create_app(Settings(_env_file=None, llm_provider='openai', llm_model='some-model',"
+        " llm_api_key='own-key'))\n"
+        "print(app.state.live_reader.model_name, 'pydantic_ai' in sys.modules)\n"
+    )
+
+    started = subprocess.run(  # noqa: S603  # fixed script
+        [sys.executable, "-c", script], capture_output=True, text=True, check=True
+    )
+
+    assert started.stdout.split() == ["some-model", "False"]
