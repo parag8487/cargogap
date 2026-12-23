@@ -52,6 +52,8 @@ def extract(document: pymupdf.Document, max_pages: int) -> bytes:
     paragraphs = []
     for number, page in enumerate(document, start=1):
         width, height = page.rect.width, page.rect.height
+        # Text comes in the page's own coordinates, but the page is shown as rotated.
+        shown = page.rotation_matrix
         offset = 0
         ordinal = 0
         for x0, y0, x1, y1, raw, _, kind in page.get_text("blocks", sort=True):
@@ -59,6 +61,7 @@ def extract(document: pymupdf.Document, max_pages: int) -> bytes:
             if not text:
                 continue
             ordinal += 1
+            x0, y0, x1, y1 = pymupdf.Rect(x0, y0, x1, y1) * shown
             paragraphs.append(
                 {
                     "page": number,

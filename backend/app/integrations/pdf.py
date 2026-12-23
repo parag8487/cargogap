@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import subprocess
 import sys
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,6 +13,8 @@ from pydantic import BaseModel, TypeAdapter
 
 _WORKER = Path(__file__).with_name("pdf_worker.py")
 _REJECTED = 3
+#: Each worker may use a lot of memory, so only a few run at once and the others wait.
+_SLOTS = threading.BoundedSemaphore(2)
 
 REJECTION_MESSAGES: dict[str, str] = {
     "not_a_pdf": "This file is not a PDF.",
@@ -20,6 +23,7 @@ REJECTION_MESSAGES: dict[str, str] = {
     "no_text_layer": "This PDF has no text layer. Scanned pages are not supported.",
     "too_many_pages": "This PDF has more pages than the configured limit.",
     "no_such_page": "This document does not have that page.",
+    "server_busy": "The server is reading other documents. Try again in a minute.",
     "processing_timeout": "This PDF took too long to process and was stopped.",
 }
 
@@ -73,6 +77,8 @@ def render_page(data: bytes, page: int, limits: PdfLimits) -> bytes:
 
 def _run(command: str, argument: int, data: bytes, limits: PdfLimits) -> bytes:
     cpu_seconds = max(1, math.ceil(limits.timeout_seconds))
+    if not _SLOTS.acquire(timeout=2 * limits.timeout_seconds):
+        raise PdfRejectedError("server_busy")
     try:
         completed = subprocess.run(  # noqa: S603  # fixed executable and script, integer arguments
             [sys.executable, "-I", str(_WORKER), command, str(argument), str(cpu_seconds)],
@@ -83,6 +89,8 @@ def _run(command: str, argument: int, data: bytes, limits: PdfLimits) -> bytes:
         )
     except subprocess.TimeoutExpired:
         raise PdfRejectedError("processing_timeout") from None
+    finally:
+        _SLOTS.release()
     if completed.returncode == _REJECTED:
         raise PdfRejectedError(completed.stderr.decode(errors="replace").strip())
     if completed.returncode != 0:
