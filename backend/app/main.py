@@ -9,6 +9,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from functools import cached_property
+from typing import Any
 
 from fastapi import FastAPI, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -17,6 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from starlette.background import BackgroundTask
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.routes import router
@@ -149,12 +151,22 @@ def _live_reader(settings: Settings, sessions: SessionFactory) -> LiveReader | N
     return _LateReader(settings, settings.llm_model, sessions)
 
 
+class _Assets(StaticFiles):
+    """Built files. Their names change with their content, so a browser may keep them for good."""
+
+    def file_response(self, *args: Any, **options: Any) -> Response:
+        response = super().file_response(*args, **options)
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
+
 def _serve_frontend(app: FastAPI, settings: Settings) -> None:
     """Serve the built interface from the same origin, when it has been built."""
     index = settings.frontend_dir / "index.html"
     if not index.is_file():
         return
-    app.mount("/assets", StaticFiles(directory=settings.frontend_dir / "assets"), name="assets")
+    assets = _Assets(directory=settings.frontend_dir / "assets")
+    app.mount("/assets", GZipMiddleware(assets), name="assets")
 
     @app.get("/", include_in_schema=False)
     def interface(request: Request) -> FileResponse:

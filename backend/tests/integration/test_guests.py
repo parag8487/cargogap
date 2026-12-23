@@ -174,6 +174,21 @@ def test_the_sample_is_read_before_the_first_visitor_asks_for_it(
     assert len(finished) == 10
 
 
+def test_the_interface_arrives_small_and_is_downloaded_once(
+    visitor: Visitor, tmp_path: Path
+) -> None:
+    script = "console.log('a long script');" * 200
+    (tmp_path / "assets" / "index-abc.js").write_text(script, "utf-8")
+
+    response = visitor().get("/assets/index-abc.js", headers={"Accept-Encoding": "gzip"})
+
+    assert response.text == script
+    assert response.headers["content-encoding"] == "gzip"
+    assert int(response.headers["content-length"]) < len(script) / 10
+    # The name changes with the content, so a browser never has to ask for the same name again.
+    assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
+
+
 def test_capabilities_tell_a_guest_how_long_work_is_kept(visitor: Visitor) -> None:
     capabilities = visitor().get("/api/capabilities").json()
 
