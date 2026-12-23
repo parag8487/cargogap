@@ -86,7 +86,7 @@ Over all 24 documents, gemini-2.5-flash used 143,414 tokens and gemini-3.5-flash
 
 ## How the models were chosen
 
-The choice depended on availability, before any score was seen. gemini-3.8-flash and gemini-3.7-flash were overloaded that day. gemini-3.6-flash was tried, but the free quota stopped it after a few requests, so it has no score. When a provider keeps refusing, the benchmark [stops without a partial score](../backend/evaluation/pacing.py), because it would be measuring the service and not the model.
+The choice depended on availability, before any score was seen. gemini-3.8-flash and gemini-3.7-flash were overloaded that day. gemini-3.6-flash was tried twice. The free quota stopped it once and an overloaded service the second time, so it has no score. When a provider keeps refusing, the benchmark [stops without a partial score](../backend/evaluation/pacing.py), because it would be measuring the service and not the model.
 
 ## What changed after the first runs
 
