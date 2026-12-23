@@ -236,7 +236,7 @@ def _provider_error(error: Exception) -> AppError:
             )
         case ModelAPIError():
             return ProviderError(
-                "model_unavailable", "The model provider could not be reached. Retry later."
+                "model_unavailable", "The model provider is unavailable or overloaded. Retry later."
             )
         case UnexpectedModelBehavior():
             return ProviderError(
