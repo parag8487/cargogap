@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { cleanup, screen } from "@testing-library/react";
+import { act, cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -113,5 +113,30 @@ describe("App", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Tour" }));
     expect(screen.getByRole("button", { name: "Skip tour" })).toBeInTheDocument();
+  });
+
+  it("opens the sample for a visitor who comes from the front page, but only once", async () => {
+    const sample = caseDetail({ mode: "sample", assessment: assessment() });
+    const { agreements, events, readiness, assessment: result, decisions, ...summary } = sample;
+    expect([agreements, events, readiness, result, decisions]).toBeDefined();
+    const calls = serve({
+      "GET /cases": () => ({ json: [] }),
+      "GET /capabilities": () => ({ json: CAPABILITIES }),
+      [`GET /cases/${CASE_ID}`]: () => ({ json: sample }),
+      "POST /samples/golden?fresh=false": () => ({ json: summary }),
+    });
+    window.history.replaceState(null, "", "/?view=about&open=sample");
+    renderApp(<App />, withoutRetries());
+
+    expect(await screen.findByRole("button", { name: "Skip tour" })).toBeInTheDocument();
+    expect(window.location.search).toBe(`?case=${CASE_ID}`);
+    expect(calls.filter((call) => call.route.startsWith("POST"))).toHaveLength(1);
+
+    // Going back shows the introduction. It must not send the visitor forward again.
+    act(() => {
+      window.history.back();
+    });
+    expect(await screen.findByRole("button", { name: "Open the sample case" })).toBeEnabled();
+    expect(calls.filter((call) => call.route.startsWith("POST"))).toHaveLength(1);
   });
 });

@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { useLoadSample } from "../../api/queries";
 import type { Capabilities, CaseSummary } from "../../api/schema";
+import { Brand } from "../../components/Brand";
 import { Button } from "../../components/Button";
 import { ErrorNotice } from "../../components/Notice";
 import { REVIEW_LABELS } from "../../lib/labels";
@@ -33,10 +34,7 @@ export function AppHeader({
   return (
     <header className="bg-bar text-white">
       <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
-        <p className="flex items-center gap-2 text-lg font-semibold">
-          <Mark />
-          CargoGap
-        </p>
+        <Brand />
         {cases.length > 0 && (
           <label className="flex min-w-0 items-center gap-2 text-sm">
             <span className="sr-only">Cargo case</span>
@@ -128,15 +126,5 @@ export function AppHeader({
         />
       )}
     </header>
-  );
-}
-
-/** Two clocks on one scale, the lower one starting later. */
-function Mark() {
-  return (
-    <svg aria-hidden viewBox="0 0 20 14" className="h-3.5 w-5">
-      <rect width="20" height="5" className="fill-white" />
-      <rect x="8" y="9" width="12" height="5" className="fill-accent-mid" />
-    </svg>
   );
 }

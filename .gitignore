@@ -23,6 +23,7 @@ __pycache__/
 # Node
 node_modules/
 dist/
+dist-front/
 *.tsbuildinfo
 playwright-report/
 test-results/

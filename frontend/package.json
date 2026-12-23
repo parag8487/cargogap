@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:front": "tsc -b && vite build --config vite.front.config.ts",
+    "preview:front": "vite preview --config vite.front.config.ts --host 127.0.0.1 --port 8015 --strictPort",
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "format": "prettier --write .",

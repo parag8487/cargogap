@@ -1,5 +1,7 @@
 @import "@fontsource-variable/ibm-plex-sans/wght.css";
 @import "tailwindcss";
+/* The front page is built from another folder, where these components would not be found. */
+@source "../";
 
 /* Every colour in the interface is one of these names. Amber means unresolved and red means the
    agreements materially differ. Both always come with words or an icon. */
