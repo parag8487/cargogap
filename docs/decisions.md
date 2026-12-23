@@ -65,7 +65,7 @@ Twelve choices that shaped the project. Each one gives the context, what was cho
 
 **Rejected.** Letting the most recent upload win.
 
-**Cost.** Accepting is an extra step after approving the terms. The checks between amendments also have [one known fault](edge-cases.md#known-gaps) that depends on the order of upload.
+**Cost.** Accepting is an extra step after approving the terms. An accepted amendment also has to be withdrawn and filed again when its agreement is replaced.
 
 ## 6. One clause family, with a safety net
 
