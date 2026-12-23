@@ -4,6 +4,8 @@
 
 CargoGap compares the discharge demurrage terms in one oil cargo's purchase agreement, charterparty and sale agreement. It shows how much charter demurrage the sale would not recover, which clause causes the difference, and what is still missing before anyone should rely on the figure.
 
+**[Open the live demo](https://cargogap-production.up.railway.app)**. It needs no account. The server sleeps when nobody uses it, so the first page can take about 30 seconds. Then follow the [90-second demo](#90-second-demo).
+
 In the sample cargo both contracts charge USD 20,000 a day, but their clocks start at different times:
 
 | Side | Clock starts | Allowed | Chargeable | Amount |

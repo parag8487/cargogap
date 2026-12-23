@@ -125,6 +125,7 @@ In guest mode every browser gets its own workspace, without a login.
 | The browser blocks cookies, or sends a forged one | Nothing is served, and the page says what to allow | [test_guests](../backend/tests/integration/test_guests.py) |
 | A visitor keeps adding cases or files | Refused at a limit for each visitor, and at one for all visitors together | [test_guests](../backend/tests/integration/test_guests.py) |
 | The host starts a new server with an empty disk | Uploaded documents are still there, because they are in the database | [test_guests](../backend/tests/integration/test_guests.py) |
+| The server has just woken up and a visitor opens the sample | The sample's files are read in the background from the start, and the page does not wait for them | [test_guests](../backend/tests/integration/test_guests.py) |
 | Nobody has touched a guest's work for a week | It is deleted with its files. Everybody else's work stays | [test_guests](../backend/tests/integration/test_guests.py) |
 
 ## Language model failures and misbehavior
@@ -192,7 +193,7 @@ These tests replace the model with a scripted one, so that it can be made to fai
 
 **The agreed discharge window** decides whether the notice was on time, so it can decide the whole gap. It is entered with the port events. The application does not compare it with the window written in the sale agreement, so a reviewer has to.
 
-**In the code, but without a test of its own:** the memory and processor limits on the PDF process, which apply on Linux only.
+**In the code, but without a test of its own:** the memory and processor limits on the PDF process, which apply on Linux only; and, when an API key has reached its limit, reporting that at once without waiting and showing it as a notice.
 
 **Not tested at all:**
 
