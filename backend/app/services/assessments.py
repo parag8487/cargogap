@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.domain.events import EventType
-from app.domain.explain import explain
+from app.domain.explain import explain, main_reason
 from app.domain.laytime import RULE_VERSION, Assessment, AssessmentStatus
 from app.domain.terms import Role
 from app.errors import ConflictError, NotFoundError
@@ -220,6 +220,7 @@ def build_trace(inputs: CaseInputs, result: Assessment) -> Trace:
         legs=[LegView.model_validate(leg) for leg in result.legs],
         events={event: events.get(event) if events else None for event in EventType},
         explanation=explain(inputs.scope, inputs.agreements, events) if events else [],
+        reason=main_reason(result),
         limitations=list(result.limitations),
     )
 

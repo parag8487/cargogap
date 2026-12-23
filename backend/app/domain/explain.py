@@ -24,15 +24,29 @@ def explain(
     charter, sale = result.leg(Role.CHARTER), result.leg(Role.SALE)
     lines = [_describe_leg(charter, nor)]
     if sale.applicability is Applicability.APPLICABLE:
-        lines += [_describe_leg(sale, nor), *_describe_drivers(charter, sale, result)]
+        lines += [_describe_leg(sale, nor), _describe_drivers(charter, sale, result)]
         lines += _closing_condition(scope, agreements, events, charter, sale)
     else:
-        lines.append(
-            "There is no discharge demurrage recovery under the sale, so the whole charter "
-            f"amount of {money(charter.amount)} is uncovered."
-        )
+        lines.append(_describe_no_recovery(charter))
     lines.append("The purchase agreement gives no discharge demurrage recovery, so it is excluded.")
     return lines
+
+
+def main_reason(result: Assessment) -> str | None:
+    """The one sentence of the explanation that says why the two sides differ."""
+    if result.signed_difference is None:
+        return None
+    charter, sale = result.leg(Role.CHARTER), result.leg(Role.SALE)
+    if sale.applicability is Applicability.APPLICABLE:
+        return _describe_drivers(charter, sale, result)
+    return _describe_no_recovery(charter)
+
+
+def _describe_no_recovery(charter: Leg) -> str:
+    return (
+        "There is no discharge demurrage recovery under the sale, so the whole charter "
+        f"amount of {money(charter.amount)} is uncovered."
+    )
 
 
 def _describe_leg(leg: Leg, nor: datetime) -> str:
@@ -50,7 +64,7 @@ def _describe_leg(leg: Leg, nor: datetime) -> str:
     )
 
 
-def _describe_drivers(charter: Leg, sale: Leg, result: Assessment) -> list[str]:
+def _describe_drivers(charter: Leg, sale: Leg, result: Assessment) -> str:
     drivers = []
     if charter.start_at != sale.start_at and charter.start_at and sale.start_at:
         shift = sale.start_at - charter.start_at
@@ -68,7 +82,7 @@ def _describe_drivers(charter: Leg, sale: Leg, result: Assessment) -> list[str]:
             f"{money(sale.daily_rate)} sale per day)"
         )
     if not drivers:
-        return ["Both sides use the same clock, allowance and rate, so the modeled amounts match."]
+        return "Both sides use the same clock, allowance and rate, so the modeled amounts match."
 
     difference = result.signed_difference or Decimal(0)
     sentence = _sentence_case("; ".join(drivers))
@@ -81,7 +95,7 @@ def _describe_drivers(charter: Leg, sale: Leg, result: Assessment) -> list[str]:
             f". Modeled sale recovery exceeds the charter amount by {money(-difference)}, "
             "so no exposure is shown"
         )
-    return [f"{sentence}."]
+    return f"{sentence}."
 
 
 def _closing_condition(

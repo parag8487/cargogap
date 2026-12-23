@@ -11,7 +11,7 @@ from app.errors import ConflictError
 from app.persistence.models import Case
 from app.services.assessments import calculate
 
-from .client import CaseClient
+from .client import FIXTURES, CaseClient
 
 
 def test_sample_calculates_the_golden_figures(sample: CaseClient) -> None:
@@ -22,6 +22,14 @@ def test_sample_calculates_the_golden_figures(sample: CaseClient) -> None:
     assert assessment["signed_difference"] == "25000.00"
     assert assessment["uncovered_exposure"] == "25000.00"
     assert assessment["stale_at"] is None
+    assert assessment["trace"]["reason"].startswith("The sale clock starts 30 h later")
+
+
+def test_the_amendment_that_closes_the_gap_comes_with_the_sample(client: TestClient) -> None:
+    response = client.get("/api/samples/golden/amendment")
+
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.content == (FIXTURES / "golden/sale-amendment-accepted.pdf").read_bytes()
 
 
 def test_sample_is_labelled_and_attributed_as_pre_reviewed(sample: CaseClient) -> None:

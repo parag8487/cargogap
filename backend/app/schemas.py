@@ -338,6 +338,8 @@ class Trace(View):
     legs: list[LegView]
     events: dict[EventType, datetime | None]
     explanation: list[str]
+    #: The sentence of the explanation that names the cause. Results stored without it have none.
+    reason: str | None = None
     limitations: list[str]
 
 

@@ -2,8 +2,8 @@
 
 from decimal import Decimal
 
-from app.domain.explain import explain
-from app.domain.laytime import CaseScope
+from app.domain.explain import explain, main_reason
+from app.domain.laytime import CaseScope, assess
 from app.domain.terms import Applicability, Role
 from app.domain.versions import AgreementTerms
 
@@ -67,3 +67,22 @@ def test_sale_without_recovery_is_explained() -> None:
 
 def test_blocked_inputs_have_no_explanation() -> None:
     assert explain(SCOPE, agreements(), events(nor_tendered=None)) == []
+
+
+def reason(terms: dict[Role, AgreementTerms] | None = None, **event_changes: object) -> str | None:
+    return main_reason(assess(SCOPE, terms or agreements(), events(**event_changes)))
+
+
+def test_the_main_reason_is_one_sentence_of_the_explanation() -> None:
+    no_recovery = agreements(sale=sale_terms(applicability=Applicability.NOT_APPLICABLE))
+
+    assert reason() == (
+        "The sale clock starts 30 h later than the charter clock. "
+        "This alone accounts for the full USD 25,000.00."
+    )
+    for terms in (agreements(), no_recovery, agreements(sale=charter_terms())):
+        assert reason(terms) in explain(SCOPE, terms, events())
+
+
+def test_without_a_figure_there_is_no_reason() -> None:
+    assert reason(hoses_disconnected=None) is None

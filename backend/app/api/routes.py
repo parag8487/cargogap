@@ -6,6 +6,7 @@ import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Header, Response, UploadFile, status
+from fastapi.responses import FileResponse
 from sqlalchemy import text
 
 from app.config import AuthMode, Settings
@@ -124,6 +125,16 @@ def load_golden_sample(
             session, store, limits, settings.max_upload_bytes, actor, settings.fixtures_dir
         )
     return CaseSummary.model_validate(case)
+
+
+@router.get("/samples/golden/amendment", tags=[CASES], response_class=FileResponse)
+def golden_amendment(settings: SettingsDep, _: ActorDep) -> FileResponse:
+    """The signed amendment that closes the sample's gap, for visitors without the repository."""
+    return FileResponse(
+        settings.fixtures_dir / "golden" / "sale-amendment-accepted.pdf",
+        media_type="application/pdf",
+        filename="sale-amendment-accepted.pdf",
+    )
 
 
 @router.post(
