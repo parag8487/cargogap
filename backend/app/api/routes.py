@@ -63,16 +63,25 @@ from .deps import (
 
 router = APIRouter(prefix="/api")
 
+# Groups in the generated API documentation.
+CASES = "Cases"
+DOCUMENTS = "Documents"
+TERMS = "Terms and versions"
+EVENTS = "Port events"
+RESULTS = "Results and scenarios"
+REVIEW = "Decisions and history"
+SYSTEM = "System"
+
 _IMMUTABLE = {"Cache-Control": "private, max-age=86400, immutable"}
 
 
-@router.get("/health")
+@router.get("/health", tags=[SYSTEM])
 def health(session: SessionDep) -> Health:
     session.execute(text("SELECT 1"))
     return Health(status="ok", database="ok", rule_version=RULE_VERSION)
 
 
-@router.get("/capabilities")
+@router.get("/capabilities", tags=[SYSTEM])
 def capabilities(settings: SettingsDep, actor: ActorDep) -> Capabilities:
     return Capabilities(
         reviewer=actor.name,
@@ -83,7 +92,7 @@ def capabilities(settings: SettingsDep, actor: ActorDep) -> Capabilities:
     )
 
 
-@router.post("/samples/golden", status_code=status.HTTP_201_CREATED)
+@router.post("/samples/golden", status_code=status.HTTP_201_CREATED, tags=[CASES])
 def load_golden_sample(
     session: SessionDep,
     store: StoreDep,
@@ -104,24 +113,24 @@ def load_golden_sample(
     return CaseSummary.model_validate(case)
 
 
-@router.post("/cases", status_code=status.HTTP_201_CREATED)
+@router.post("/cases", status_code=status.HTTP_201_CREATED, tags=[CASES])
 def create_case(session: SessionDep, actor: WriterDep, request: CaseCreate) -> CaseSummary:
     case = cases.create_case(session, actor, request)
     session.commit()
     return CaseSummary.model_validate(case)
 
 
-@router.get("/cases")
+@router.get("/cases", tags=[CASES])
 def list_cases(session: SessionDep, actor: ActorDep) -> list[CaseSummary]:
     return [CaseSummary.model_validate(case) for case in cases.list_cases(session, actor)]
 
 
-@router.get("/cases/{case_id}")
+@router.get("/cases/{case_id}", tags=[CASES])
 def get_case(session: SessionDep, actor: ActorDep, case_id: uuid.UUID) -> CaseDetail:
     return views.case_detail(session, cases.get_case(session, actor, case_id))
 
 
-@router.post("/cases/{case_id}/documents", status_code=status.HTTP_201_CREATED)
+@router.post("/cases/{case_id}/documents", status_code=status.HTTP_201_CREATED, tags=[DOCUMENTS])
 def upload_document(
     session: SessionDep,
     store: StoreDep,
@@ -143,7 +152,7 @@ def upload_document(
     return views.document_detail(session, case, document)
 
 
-@router.get("/cases/{case_id}/documents/{document_id}")
+@router.get("/cases/{case_id}/documents/{document_id}", tags=[DOCUMENTS])
 def get_document(
     session: SessionDep, actor: ActorDep, case_id: uuid.UUID, document_id: uuid.UUID
 ) -> DocumentDetail:
@@ -151,7 +160,9 @@ def get_document(
     return views.document_detail(session, case, cases.get_document(session, case, document_id))
 
 
-@router.get("/cases/{case_id}/documents/{document_id}/file", response_class=Response)
+@router.get(
+    "/cases/{case_id}/documents/{document_id}/file", response_class=Response, tags=[DOCUMENTS]
+)
 def get_document_file(
     session: SessionDep,
     store: StoreDep,
@@ -169,7 +180,11 @@ def get_document_file(
     )
 
 
-@router.get("/cases/{case_id}/documents/{document_id}/pages/{page}", response_class=Response)
+@router.get(
+    "/cases/{case_id}/documents/{document_id}/pages/{page}",
+    response_class=Response,
+    tags=[DOCUMENTS],
+)
 def get_document_page(
     session: SessionDep,
     store: StoreDep,
@@ -190,7 +205,7 @@ def get_document_page(
     return Response(image, media_type="image/png", headers=_IMMUTABLE)
 
 
-@router.post("/cases/{case_id}/extract", status_code=status.HTTP_201_CREATED)
+@router.post("/cases/{case_id}/extract", status_code=status.HTTP_201_CREATED, tags=[TERMS])
 def extract_terms(
     session: SessionDep,
     settings: SettingsDep,
@@ -203,7 +218,7 @@ def extract_terms(
     return ExtractionRunView.model_validate(run)
 
 
-@router.post("/cases/{case_id}/terms/review")
+@router.post("/cases/{case_id}/terms/review", tags=[TERMS])
 def review_terms(
     session: SessionDep, actor: WriterDep, case_id: uuid.UUID, request: TermsReview
 ) -> SnapshotView:
@@ -223,7 +238,7 @@ def _review_version(
     return views.document_detail(session, case, document)
 
 
-@router.post("/cases/{case_id}/documents/{document_id}/review")
+@router.post("/cases/{case_id}/documents/{document_id}/review", tags=[TERMS])
 def review_agreement_version(
     session: SessionDep,
     actor: WriterDep,
@@ -234,7 +249,7 @@ def review_agreement_version(
     return _review_version(session, actor, case_id, document_id, VersionKind.AGREEMENT, request)
 
 
-@router.post("/cases/{case_id}/amendments/{document_id}/review")
+@router.post("/cases/{case_id}/amendments/{document_id}/review", tags=[TERMS])
 def review_amendment(
     session: SessionDep,
     actor: WriterDep,
@@ -245,14 +260,14 @@ def review_amendment(
     return _review_version(session, actor, case_id, document_id, VersionKind.AMENDMENT, request)
 
 
-@router.post("/cases/{case_id}/events", status_code=status.HTTP_201_CREATED)
+@router.post("/cases/{case_id}/events", status_code=status.HTTP_201_CREATED, tags=[EVENTS])
 def create_events(
     session: SessionDep, actor: WriterDep, case_id: uuid.UUID, request: EventsCreate
 ) -> EventSetView:
     return views.event_set_view(events.record_events(session, actor, case_id, request))
 
 
-@router.post("/cases/{case_id}/events/import", status_code=status.HTTP_201_CREATED)
+@router.post("/cases/{case_id}/events/import", status_code=status.HTTP_201_CREATED, tags=[EVENTS])
 def import_events(
     session: SessionDep, actor: WriterDep, case_id: uuid.UUID, file: Annotated[UploadFile, File()]
 ) -> EventSetView:
@@ -262,7 +277,7 @@ def import_events(
     )
 
 
-@router.post("/cases/{case_id}/events/{event_set_id}/confirm")
+@router.post("/cases/{case_id}/events/{event_set_id}/confirm", tags=[EVENTS])
 def confirm_events(
     session: SessionDep,
     actor: WriterDep,
@@ -275,7 +290,7 @@ def confirm_events(
     )
 
 
-@router.post("/cases/{case_id}/calculate")
+@router.post("/cases/{case_id}/calculate", tags=[RESULTS])
 def calculate(
     session: SessionDep,
     actor: WriterDep,
@@ -288,14 +303,14 @@ def calculate(
     )
 
 
-@router.post("/cases/{case_id}/simulate")
+@router.post("/cases/{case_id}/simulate", tags=[RESULTS])
 def simulate(
     session: SessionDep, actor: ActorDep, case_id: uuid.UUID, request: SimulateRequest
 ) -> ScenarioView:
     return assessments.simulate(session, actor, case_id, request)
 
 
-@router.post("/cases/{case_id}/explain")
+@router.post("/cases/{case_id}/explain", tags=[RESULTS])
 def explain_result(
     session: SessionDep, live: LiveReaderDep, actor: WriterDep, case_id: uuid.UUID
 ) -> NarrativeView:
@@ -303,12 +318,14 @@ def explain_result(
     return extraction.explain_result(session, actor, case_id, live)
 
 
-@router.get("/cases/{case_id}/assessment")
+@router.get("/cases/{case_id}/assessment", tags=[RESULTS])
 def get_assessment(session: SessionDep, actor: ActorDep, case_id: uuid.UUID) -> AssessmentHistory:
     return views.assessment_history(session, cases.get_case(session, actor, case_id))
 
 
-@router.get("/cases/{case_id}/assessments/{assessment_id}/export", response_class=Response)
+@router.get(
+    "/cases/{case_id}/assessments/{assessment_id}/export", response_class=Response, tags=[RESULTS]
+)
 def export_assessment(
     session: SessionDep,
     actor: ActorDep,
@@ -328,13 +345,13 @@ def export_assessment(
     return Response(body, media_type=media_type, headers={"Content-Disposition": disposition})
 
 
-@router.post("/cases/{case_id}/decisions", status_code=status.HTTP_201_CREATED)
+@router.post("/cases/{case_id}/decisions", status_code=status.HTTP_201_CREATED, tags=[REVIEW])
 def create_decision(
     session: SessionDep, actor: WriterDep, case_id: uuid.UUID, request: DecisionCreate
 ) -> DecisionView:
     return DecisionView.model_validate(assessments.decide(session, actor, case_id, request))
 
 
-@router.get("/cases/{case_id}/audit")
+@router.get("/cases/{case_id}/audit", tags=[REVIEW])
 def get_audit(session: SessionDep, actor: ActorDep, case_id: uuid.UUID) -> list[AuditView]:
     return views.audit_trail(session, cases.get_case(session, actor, case_id))
