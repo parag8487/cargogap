@@ -12,6 +12,7 @@ import { Records } from "../agreements/Records";
 import { Clocks } from "../assessment/Clocks";
 import { DecisionPanel } from "../assessment/DecisionPanel";
 import { HistoryPanel } from "../assessment/HistoryPanel";
+import { documentToOpen } from "./blocker-target";
 import { CaseBand } from "./CaseBand";
 
 type Panel = "evidence" | "decision" | "history";
@@ -42,9 +43,8 @@ export function Workspace({ detail, capabilities, view, onView, onDocument }: Wo
     : null;
 
   function resolve(blocker: Blocker) {
-    const agreement = detail.agreements.find((item) => item.role === blocker.role);
-    const pending = agreement?.documents.find((item) => item.operative) ?? agreement?.documents[0];
-    if (pending && blocker.code !== "conflicting_versions") onDocument(pending.id);
+    const documentId = documentToOpen(blocker, detail.agreements);
+    if (documentId) onDocument(documentId);
     else onView("records");
   }
 

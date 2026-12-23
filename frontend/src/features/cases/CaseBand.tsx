@@ -212,6 +212,14 @@ function StatementNote({
   }
   const { assessment } = detail;
   if (!assessment) return <>No result has been calculated.</>;
+  if (assessment.stale_at !== null) {
+    return (
+      <>
+        <span className="font-medium text-warn">Result {assessment.run_no} is out of date.</span> It
+        was calculated {formatMoment(assessment.created_at)} by rules {assessment.rule_version}.
+      </>
+    );
+  }
   return (
     <>
       Result {assessment.run_no}, calculated {formatMoment(assessment.created_at)} by rules{" "}
@@ -227,21 +235,25 @@ interface BlockerListProps {
 }
 
 function BlockerList({ blockers, scenario, onResolve }: BlockerListProps) {
+  // Two clauses of one document can raise the same words. Reading them twice helps nobody.
+  const lines = new Map(
+    blockers.map((blocker) => [
+      `${blocker.role ?? ""} ${blocker.message} ${blocker.remedy}`,
+      blocker,
+    ]),
+  );
   return (
     <Notice
       tone="warn"
       title={
         scenario
           ? "This scenario cannot be calculated"
-          : `No definitive figure until ${blockers.length === 1 ? "this is" : `these ${blockers.length} points are`} settled`
+          : `No definitive figure until ${lines.size === 1 ? "this is" : `these ${lines.size} points are`} settled`
       }
     >
       <ul className="mt-1 divide-y divide-warn-line/40">
-        {blockers.map((blocker) => (
-          <li
-            key={`${blocker.code}-${blocker.role ?? ""}-${blocker.field ?? ""}-${blocker.message}`}
-            className="flex flex-wrap items-center gap-x-4 gap-y-1 py-1"
-          >
+        {[...lines].map(([line, blocker]) => (
+          <li key={line} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-1">
             <p className="min-w-0 flex-1 basis-72">
               {blocker.message} <span className="text-ink-2">{blocker.remedy}</span>
             </p>

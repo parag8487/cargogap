@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useLoadSample } from "../../api/queries";
 import type { Capabilities } from "../../api/schema";
 import { Button } from "../../components/Button";
-import { ErrorNotice } from "../../components/Notice";
+import { ErrorNotice, Notice } from "../../components/Notice";
 import { useTitle } from "../../lib/use-title";
 import { NewCaseDialog } from "./NewCaseDialog";
 
@@ -53,6 +53,18 @@ export function StartScreen({ capabilities, onOpen }: StartScreenProps) {
             New case
           </Button>
         </div>
+      )}
+      {capabilities.guest_days !== null && (
+        <Notice
+          tone="info"
+          className="mt-6"
+          title="This is a public demo with a private space for you"
+        >
+          <p className="text-ink-2">
+            Only this browser can open your cases. They are deleted {capabilities.guest_days} days
+            after their last change. Use made-up documents only.
+          </p>
+        </Notice>
       )}
       <p className="mt-3 text-sm text-ink-3">
         The sample uses fictional parties. Its PDFs are parsed and calculated the same way as your
