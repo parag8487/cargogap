@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useExtract } from "../../api/queries";
 import type { Capabilities, DocumentVersion, ExtractionRun } from "../../api/schema";
 import { Button } from "../../components/Button";
+import { Help } from "../../components/Help";
 import { Dialog } from "../../components/Dialog";
 import { ErrorNotice } from "../../components/Notice";
 import { hasUnsavedTerms, termsDraftKey, type Unsaved } from "./terms-draft";
@@ -39,9 +40,12 @@ export function ExtractionBar({ caseId, document, capabilities }: ExtractionBarP
 
   return (
     <section aria-labelledby="propose-heading" className="space-y-2 p-4">
-      <h2 id="propose-heading" className="text-base font-semibold">
-        Propose terms
-      </h2>
+      <div className="flex items-center gap-1">
+        <h2 id="propose-heading" className="text-base font-semibold">
+          Propose terms
+        </h2>
+        <Help topic="propose" />
+      </div>
       <p className="text-sm text-ink-2">
         A proposal fills in the form below with cited paragraphs. Nothing counts until you approve
         it. You can also fill in the form yourself.
@@ -67,12 +71,12 @@ export function ExtractionBar({ caseId, document, capabilities }: ExtractionBarP
             proposeOrAsk("model");
           }}
         >
-          {method === "model" ? "Model is reading" : "Read with a model"}
+          {method === "model" ? "Agent is reading" : "Ask the reader agent"}
         </Button>
       </div>
       {capabilities.live_extraction && (
         <p className="text-xs text-ink-3">
-          Reading with a model sends the document&rsquo;s text to {capabilities.model_name}.
+          The reader agent sends the document&rsquo;s text to {capabilities.model_name}.
         </p>
       )}
       {!capabilities.live_extraction && (

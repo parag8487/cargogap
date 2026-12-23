@@ -17,6 +17,8 @@ interface TabsProps<Key extends string> {
   children: ReactNode;
   className?: string;
   panelClassName?: string;
+  /** The name under which the tour finds these tabs. */
+  tour?: string;
 }
 
 export function Tabs<Key extends string>({
@@ -27,6 +29,7 @@ export function Tabs<Key extends string>({
   children,
   className,
   panelClassName,
+  tour,
 }: TabsProps<Key>) {
   const id = useId();
 
@@ -42,7 +45,7 @@ export function Tabs<Key extends string>({
   }
 
   return (
-    <div className={className}>
+    <div className={className} data-tour={tour}>
       <div
         role="tablist"
         aria-label={label}

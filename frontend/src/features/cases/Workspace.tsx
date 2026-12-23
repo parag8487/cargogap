@@ -5,13 +5,17 @@ import type { Blocker, Capabilities, CaseDetail } from "../../api/schema";
 import { Tabs } from "../../components/Tabs";
 import { useDebounced } from "../../lib/use-debounced";
 import { useTitle } from "../../lib/use-title";
-import type { View } from "../../lib/use-url-state";
+import type { CaseView } from "../../lib/use-url-state";
 import { ComparisonMatrix } from "../agreements/ComparisonMatrix";
 import { EvidencePanel, type Selection } from "../agreements/EvidencePanel";
 import { Records } from "../agreements/Records";
+import { UploadDialog } from "../agreements/UploadDialog";
 import { Clocks } from "../assessment/Clocks";
 import { DecisionPanel } from "../assessment/DecisionPanel";
 import { HistoryPanel } from "../assessment/HistoryPanel";
+import { caseTour } from "../guide/case-tour";
+import { Tour } from "../guide/Tour";
+import { TryList } from "../guide/TryList";
 import { documentToOpen } from "./blocker-target";
 import { CaseBand } from "./CaseBand";
 
@@ -20,15 +24,26 @@ type Panel = "evidence" | "decision" | "history";
 interface WorkspaceProps {
   detail: CaseDetail;
   capabilities: Capabilities;
-  view: View;
-  onView: (view: View) => void;
+  view: CaseView;
+  touring: boolean;
+  onTourEnd: () => void;
+  onView: (view: CaseView) => void;
   onDocument: (documentId: string) => void;
 }
 
-export function Workspace({ detail, capabilities, view, onView, onDocument }: WorkspaceProps) {
+export function Workspace({
+  detail,
+  capabilities,
+  view,
+  touring,
+  onTourEnd,
+  onView,
+  onDocument,
+}: WorkspaceProps) {
   const [selection, setSelection] = useState<Selection>({ role: "sale", field: "start_rule" });
   const [panel, setPanel] = useState<Panel>("evidence");
   const [scenario, setScenario] = useState<ScenarioEvents | null>(null);
+  const [amending, setAmending] = useState(false);
   useTitle(detail.cargo_ref);
   const settled = useDebounced(scenario, 250);
   // The first question is asked at once. Later ones wait until the edits pause.
@@ -70,6 +85,22 @@ export function Workspace({ detail, capabilities, view, onView, onDocument }: Wo
         >
           {view === "comparison" ? (
             <>
+              {detail.mode === "sample" && detail.events.confirmed && (
+                <TryList
+                  events={detail.events.confirmed.events}
+                  onScenario={(next) => {
+                    setScenario(next);
+                    reveal("figures", "nearest");
+                  }}
+                  onAmendment={
+                    capabilities.read_only
+                      ? null
+                      : () => {
+                          setAmending(true);
+                        }
+                  }
+                />
+              )}
               <Clocks
                 detail={detail}
                 scenario={scenario}
@@ -82,6 +113,8 @@ export function Workspace({ detail, capabilities, view, onView, onDocument }: Wo
                 onSelect={(next) => {
                   setSelection(next);
                   setPanel("evidence");
+                  // On a narrow screen the evidence is far below the table.
+                  if (window.innerWidth < STACKED_BELOW) reveal("review", "start");
                 }}
               />
             </>
@@ -91,6 +124,7 @@ export function Workspace({ detail, capabilities, view, onView, onDocument }: Wo
         </Tabs>
         <Tabs
           label="Review"
+          tour="review"
           items={[
             { key: "evidence", label: "Evidence" },
             { key: "decision", label: "Decision" },
@@ -98,7 +132,7 @@ export function Workspace({ detail, capabilities, view, onView, onDocument }: Wo
           ]}
           active={panel}
           onChange={setPanel}
-          className="min-w-0 border-line bg-surface max-lg:border-t lg:border-l"
+          className="min-w-0 scroll-mt-4 border-line bg-surface max-lg:border-t lg:border-l"
           panelClassName="p-4"
         >
           {panel === "evidence" && (
@@ -114,6 +148,44 @@ export function Workspace({ detail, capabilities, view, onView, onDocument }: Wo
           {panel === "history" && <HistoryPanel detail={detail} />}
         </Tabs>
       </div>
+      {amending && (
+        <UploadDialog
+          caseId={detail.id}
+          target={{ role: "sale", kind: "amendment" }}
+          maxBytes={capabilities.max_upload_bytes}
+          isDemo={capabilities.guest_days !== null}
+          sampleAmendment
+          onClose={() => {
+            setAmending(false);
+          }}
+          onUploaded={onDocument}
+        />
+      )}
+      {touring && (
+        <Tour
+          steps={caseTour(capabilities, {
+            comparison: () => {
+              onView("comparison");
+              setPanel("evidence");
+            },
+            decision: () => {
+              onView("comparison");
+              setPanel("decision");
+            },
+            records: () => {
+              onView("records");
+            },
+          })}
+          onClose={onTourEnd}
+        />
+      )}
     </main>
   );
+}
+
+/** Tailwind's "lg", where the two columns sit beside each other. */
+const STACKED_BELOW = 1024;
+
+function reveal(part: string, block: ScrollLogicalPosition) {
+  document.querySelector(`[data-tour="${part}"]`)?.scrollIntoView({ block });
 }

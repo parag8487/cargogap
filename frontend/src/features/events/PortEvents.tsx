@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useImportEvents } from "../../api/queries";
 import type { CaseDetail, EventSet } from "../../api/schema";
 import { Button } from "../../components/Button";
+import { Help } from "../../components/Help";
 import { ErrorNotice, Notice } from "../../components/Notice";
 import { Tag } from "../../components/Tag";
 import { formatMoment, formatOffset } from "../../lib/format";
@@ -27,9 +28,12 @@ export function PortEvents({ detail, readOnly }: { detail: CaseDetail; readOnly:
   return (
     <section aria-labelledby="events-heading" className="px-4 py-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 id="events-heading" className="mr-auto text-base font-semibold">
-          Port events
-        </h2>
+        <div className="mr-auto flex items-center gap-1">
+          <h2 id="events-heading" className="text-base font-semibold">
+            Port events
+          </h2>
+          <Help topic="events" />
+        </div>
         <Button
           icon={PencilLine}
           tone="quiet"

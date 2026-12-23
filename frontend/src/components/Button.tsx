@@ -3,7 +3,7 @@ import type { ButtonHTMLAttributes } from "react";
 
 import { cx } from "../lib/cx";
 
-type Tone = "primary" | "secondary" | "quiet" | "danger" | "onBar";
+type Tone = "primary" | "secondary" | "quiet" | "danger" | "onBar" | "onBarQuiet";
 
 const TONES: Record<Tone, string> = {
   primary:
@@ -16,6 +16,8 @@ const TONES: Record<Tone, string> = {
     "border border-bad-line bg-surface text-bad hover:bg-bad-soft active:bg-bad-soft disabled:border-line disabled:text-ink-3",
   onBar:
     "border border-bar-line text-white hover:bg-bar-line active:bg-bar-line disabled:text-bar-ink focus-visible:outline-white",
+  onBarQuiet:
+    "text-bar-ink hover:bg-bar-line hover:text-white active:bg-bar-line focus-visible:outline-white",
 };
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

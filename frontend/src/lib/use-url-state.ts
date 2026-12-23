@@ -2,7 +2,9 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
-export type View = "comparison" | "records";
+/** The two views of a case, and the introduction that can be opened from any of them. */
+export type CaseView = "comparison" | "records";
+export type View = CaseView | "about";
 
 export interface UrlState {
   caseId: string | null;
@@ -10,6 +12,7 @@ export interface UrlState {
   documentId: string | null;
 }
 
+const VIEWS: View[] = ["comparison", "records", "about"];
 const CHANGE = "cargogap:navigate";
 
 function subscribe(listener: () => void): () => void {
@@ -25,7 +28,7 @@ export function parseUrlState(search: string): UrlState {
   const params = new URLSearchParams(search);
   return {
     caseId: params.get("case"),
-    view: params.get("view") === "records" ? "records" : "comparison",
+    view: VIEWS.find((view) => view === params.get("view")) ?? "comparison",
     documentId: params.get("document"),
   };
 }
@@ -40,6 +43,8 @@ export function useUrlState(): [UrlState, (next: Partial<UrlState>) => void] {
     if (merged.view !== "comparison") params.set("view", merged.view);
     if (merged.documentId) params.set("document", merged.documentId);
     const query = params.toString();
+    // Going where one already is must not add a step to the browser's history.
+    if (query === window.location.search.slice(1)) return;
     window.history.pushState(null, "", query ? `?${query}` : window.location.pathname);
     window.dispatchEvent(new Event(CHANGE));
   }, []);

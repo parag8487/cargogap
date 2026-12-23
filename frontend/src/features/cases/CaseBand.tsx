@@ -4,9 +4,11 @@ import type { ReactNode } from "react";
 import { useCalculate } from "../../api/queries";
 import type { Blocker, CaseDetail, Scenario } from "../../api/schema";
 import { Button } from "../../components/Button";
+import { Help } from "../../components/Help";
 import { ErrorNotice, Notice } from "../../components/Notice";
 import { cx } from "../../lib/cx";
 import { formatAmount, formatMoment, isZero } from "../../lib/format";
+import type { HelpTopic } from "../../lib/help";
 import { ROLE_LABELS } from "../../lib/labels";
 
 export interface ActiveScenario {
@@ -57,6 +59,7 @@ export function CaseBand({ detail, scenario, readOnly, onResolve }: CaseBandProp
           noRecovery={shown?.trace.legs.some(
             (leg) => leg.role === "sale" && leg.applicability === "not_applicable",
           )}
+          reason={scenario || !stale ? shown?.trace.reason : null}
           dimmed={scenario ? scenario.pending : stale}
           note={<StatementNote detail={detail} scenario={scenario} />}
         />
@@ -105,6 +108,8 @@ interface StatementProps {
   signed: string | null;
   /** The sale gives no recovery at all, which is not the same as having no figure. */
   noRecovery: boolean | undefined;
+  /** Why the two sides differ, in one sentence. */
+  reason: string | null | undefined;
   dimmed: boolean;
   note: ReactNode;
 }
@@ -116,54 +121,85 @@ function Statement({
   exposure,
   signed,
   noRecovery,
+  reason,
   dimmed,
   note,
 }: StatementProps) {
   const surplus = signed?.startsWith("-") === true;
   return (
     <div className="min-w-0 flex-1 basis-96 max-sm:basis-full">
-      <dl
-        aria-live="polite"
-        className={cx(
-          "flex flex-wrap items-end gap-x-5 gap-y-2 lg:justify-end",
-          dimmed && "text-ink-3",
-        )}
-      >
-        <Figure label="Charter demurrage owed" amount={outgoing} />
-        <Operator>−</Operator>
-        <Figure
-          label="Recoverable under the sale"
-          amount={incoming}
-          absent={noRecovery ? "None" : undefined}
-        />
-        <Operator>=</Operator>
-        <Figure
-          label="Potential uncovered exposure"
-          amount={exposure}
-          emphasis={!dimmed && exposure !== null && !isZero(exposure)}
-          main
-        />
-      </dl>
-      <p className="mt-1.5 text-xs text-ink-3 lg:text-right">
-        {note}
-        {surplus && ` Signed difference USD ${formatAmount(signed)}, so no exposure is shown.`}
-      </p>
+      <div data-tour="figures" className="scroll-mt-4 lg:ml-auto lg:w-fit">
+        <dl
+          aria-live="polite"
+          className={cx(
+            "flex flex-wrap items-end gap-x-5 gap-y-2 lg:justify-end",
+            dimmed && "text-ink-3",
+          )}
+        >
+          <Figure
+            label="Charter demurrage owed"
+            meaning="paid to the shipowner"
+            help="owed"
+            amount={outgoing}
+          />
+          <Operator>−</Operator>
+          <Figure
+            label="Recoverable under the sale"
+            meaning="paid back by the buyer"
+            help="recoverable"
+            amount={incoming}
+            absent={noRecovery ? "None" : undefined}
+          />
+          <Operator>=</Operator>
+          <Figure
+            label="Potential uncovered exposure"
+            meaning="left with the trader"
+            help="exposure"
+            amount={exposure}
+            emphasis={!dimmed && exposure !== null && !isZero(exposure)}
+            main
+          />
+        </dl>
+        {reason && !dimmed && <p className="mt-2 font-medium lg:text-right">{reason}</p>}
+        <p className="mt-1 text-xs text-ink-3 lg:text-right">
+          {note}
+          {surplus && ` Signed difference USD ${formatAmount(signed)}, so no exposure is shown.`}
+        </p>
+      </div>
     </div>
   );
 }
 
 interface FigureProps {
   label: string;
+  /** The label again, for readers who do not know shipping. */
+  meaning: string;
+  help: HelpTopic;
   amount: string | null;
   absent?: string | undefined;
   emphasis?: boolean;
   main?: boolean;
 }
 
-function Figure({ label, amount, absent, emphasis = false, main = false }: FigureProps) {
+function Figure({
+  label,
+  meaning,
+  help,
+  amount,
+  absent,
+  emphasis = false,
+  main = false,
+}: FigureProps) {
   return (
-    <div>
-      <dt className="text-xs text-ink-2">{label}</dt>
+    // On a phone the figures line up under each other, like the bill they are.
+    <div className="max-sm:flex max-sm:w-full max-sm:flex-wrap max-sm:items-end max-sm:justify-between">
+      <dt className="text-xs text-ink-2">
+        <span className="flex items-center">
+          <span>{label}</span>
+          <Help topic={help} />
+        </span>
+        <span className="block text-ink-3">{meaning}</span>
+      </dt>
       <dd
         className={cx(
           "w-fit border-b-2 text-figure whitespace-nowrap",

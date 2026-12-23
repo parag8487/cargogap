@@ -65,3 +65,16 @@ it("keeps blockers apart that differ in any word", () => {
   expect(within(second).getByText(/v2/)).toBeInTheDocument();
   expect(screen.getByText(/these 2 points are settled/)).toBeInTheDocument();
 });
+
+it("says why the amounts differ, but only beside a current result", () => {
+  const current = assessment();
+  const reason = "The sale clock starts 30 h later than the charter clock.";
+  current.trace.reason = reason;
+
+  show(caseDetail({ assessment: current }));
+  expect(screen.getByText(reason)).toBeInTheDocument();
+
+  cleanup();
+  show(caseDetail({ assessment: { ...current, stale_at: "2030-01-21T00:00:00Z" } }));
+  expect(screen.queryByText(reason)).not.toBeInTheDocument();
+});

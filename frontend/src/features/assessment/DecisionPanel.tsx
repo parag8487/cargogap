@@ -247,8 +247,11 @@ function ModelNarrative({ caseId, capabilities }: { caseId: string; capabilities
           explain.mutate();
         }}
       >
-        Have {capabilities.model_name} describe it
+        Ask the explainer agent
       </Button>
+      <p className="text-xs text-ink-3">
+        It describes the result in its own words, using {capabilities.model_name}.
+      </p>
       <ErrorNotice error={explain.error} />
       {explain.data && (
         <div className="space-y-2 border-l-2 border-line pl-3 text-sm">

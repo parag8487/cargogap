@@ -1,6 +1,7 @@
+import { useMutation } from "@tanstack/react-query";
 import { useState, type SubmitEvent } from "react";
 
-import { isUnreadableFile } from "../../api/client";
+import { isUnreadableFile, requestBlob } from "../../api/client";
 import { useUpload } from "../../api/queries";
 import type { DocumentKind, Role } from "../../api/schema";
 import { Button } from "../../components/Button";
@@ -21,6 +22,8 @@ interface UploadDialogProps {
   maxBytes: number;
   /** On a public demo, remind people not to upload real contracts. */
   isDemo: boolean;
+  /** Offer the amendment that belongs to the sample, which a visitor has no copy of. */
+  sampleAmendment?: boolean;
   onClose: () => void;
   onUploaded: (documentId: string) => void;
 }
@@ -30,6 +33,7 @@ export function UploadDialog({
   target,
   maxBytes,
   isDemo,
+  sampleAmendment = false,
   onClose,
   onUploaded,
 }: UploadDialogProps) {
@@ -38,11 +42,22 @@ export function UploadDialog({
   const tooLarge = file !== null && file.size > maxBytes;
   const subject = `${ROLE_LABELS[target.role].toLowerCase()} ${target.kind}`;
 
+  const fetchAmendment = useMutation({
+    mutationFn: async () =>
+      new File([await requestBlob("/samples/golden/amendment")], "sale-amendment-accepted.pdf", {
+        type: "application/pdf",
+      }),
+    onSuccess: send,
+  });
+
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!file) return;
+    if (file) send(file);
+  }
+
+  function send(chosen: File) {
     upload.mutate(
-      { ...target, file },
+      { ...target, file: chosen },
       {
         onSuccess: (document) => {
           onClose();
@@ -58,6 +73,24 @@ export function UploadDialog({
   return (
     <Dialog title={`Upload ${subject}`} onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
+        {sampleAmendment && (
+          <Notice tone="info" title="The sample comes with a signed amendment">
+            <p className="text-ink-2">
+              It makes both clocks start together, which closes the gap. Afterwards the page tells
+              you what to do next.
+            </p>
+            <Button
+              tone="primary"
+              className="mt-2"
+              busy={fetchAmendment.isPending || upload.isPending}
+              onClick={() => {
+                fetchAmendment.mutate();
+              }}
+            >
+              Use the signed amendment
+            </Button>
+          </Notice>
+        )}
         <FileField
           label="PDF file"
           accept="application/pdf,.pdf"
@@ -79,7 +112,7 @@ export function UploadDialog({
             </p>
           </Notice>
         )}
-        <ErrorNotice error={upload.error} />
+        <ErrorNotice error={upload.error ?? fetchAmendment.error} />
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
           <Button type="submit" tone="primary" busy={upload.isPending} disabled={!file || tooLarge}>

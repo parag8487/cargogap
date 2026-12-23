@@ -5,7 +5,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createQueryClient } from "./api/query-client";
 import { App } from "./App";
-import { CAPABILITIES, refetch, refusal, renderApp, serve } from "./test-tools";
+import {
+  CAPABILITIES,
+  CASE_ID,
+  assessment,
+  caseDetail,
+  refetch,
+  refusal,
+  renderApp,
+  serve,
+} from "./test-tools";
 
 /** Failures show at once here. When a read is repeated is tested with the query client. */
 function withoutRetries(): QueryClient {
@@ -17,6 +26,8 @@ function withoutRetries(): QueryClient {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  localStorage.clear();
+  window.history.replaceState(null, "", "/");
 });
 
 describe("App", () => {
@@ -31,7 +42,7 @@ describe("App", () => {
         "GET /capabilities": answer("GET /capabilities", CAPABILITIES),
       });
       const { client } = renderApp(<App />, withoutRetries());
-      await userEvent.click(await screen.findByRole("button", { name: "New case" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Start an empty case" }));
       await userEvent.type(screen.getByLabelText("Case name"), "Half typed");
 
       broken = true;
@@ -55,7 +66,9 @@ describe("App", () => {
     broken = false;
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
 
-    expect(await screen.findByRole("heading", { name: "No cargo cases yet" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Who pays when an oil tanker waits?" }),
+    ).toBeInTheDocument();
   });
 
   it("still asks for a token when the server stops accepting the session", async () => {
@@ -65,11 +78,40 @@ describe("App", () => {
       "GET /capabilities": () => ({ json: CAPABILITIES }),
     });
     const { client } = renderApp(<App />, withoutRetries());
-    await screen.findByRole("heading", { name: "No cargo cases yet" });
+    await screen.findByRole("heading", { name: "Who pays when an oil tanker waits?" });
 
     expired = true;
     await refetch(client);
 
     expect(await screen.findByLabelText("Access token")).toBeInTheDocument();
+  });
+
+  it("starts the tour for a first visitor, not again, and offers it from every case", async () => {
+    const sample = caseDetail({ mode: "sample", assessment: assessment() });
+    const { agreements, events, readiness, assessment: result, decisions, ...summary } = sample;
+    expect([agreements, events, readiness, result, decisions]).toBeDefined();
+    let loaded = false;
+    serve({
+      "GET /cases": () => ({ json: loaded ? [summary] : [] }),
+      "GET /capabilities": () => ({ json: CAPABILITIES }),
+      [`GET /cases/${CASE_ID}`]: () => ({ json: sample }),
+      "POST /samples/golden?fresh=false": () => {
+        loaded = true;
+        return { json: summary };
+      },
+    });
+    renderApp(<App />, withoutRetries());
+
+    await userEvent.click(await screen.findByRole("button", { name: "Open the sample case" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Skip tour" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "About" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Open the sample case" }));
+    await screen.findByRole("heading", { name: "When each clock runs" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Tour" }));
+    expect(screen.getByRole("button", { name: "Skip tour" })).toBeInTheDocument();
   });
 });

@@ -42,6 +42,10 @@
   --text-base--line-height: 1.375rem;
   --text-lg: 1rem;
   --text-lg--line-height: 1.5rem;
+  --text-xl: 1.1875rem;
+  --text-xl--line-height: 1.6875rem;
+  --text-display: 2.5rem;
+  --text-display--line-height: 2.75rem;
   --text-figure: 1.625rem;
   --text-figure--line-height: 2rem;
 
@@ -49,6 +53,8 @@
   --radius-md: 5px;
   --shadow-raised: 0 1px 2px oklch(25% 0.022 220 / 0.08);
   --shadow-float: 0 6px 20px oklch(25% 0.022 220 / 0.16);
+  /* Dims everything around the part that the tour points at. */
+  --shadow-spotlight: 0 0 0 200vmax oklch(25% 0.022 220 / 0.55);
 }
 
 @layer base {

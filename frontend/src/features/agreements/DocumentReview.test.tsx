@@ -131,7 +131,7 @@ describe("asking for a proposal", () => {
     const { asked } = await open(DOCUMENT, { live_extraction: true, model_name: "a model" });
     await retypeRate();
 
-    await press("Read with a model");
+    await press("Ask the reader agent");
 
     expect(question()).toBeInTheDocument();
     expect(asked()).toBe(0);
@@ -353,5 +353,26 @@ describe("a change made elsewhere", () => {
 
     await reject();
     expect(server.revisionsSent(VERSION)).toEqual([5, 6]);
+  });
+});
+
+describe("the next step", () => {
+  const proposed = snapshot({ daily_rate: "18000.00" }, { id: uuid(31) });
+  it.each([
+    ["to propose terms", { approved: null }, "propose the terms"],
+    ["to check a proposal", { candidate: proposed }, "compare the proposed terms with the page"],
+    ["to decide on the version", {}, "whether this version is in force"],
+    ["to go back", { status: "accepted" }, "go back to the case"],
+    ["that a draft cannot count", { declared_status: "draft" }, "cannot be accepted"],
+  ] satisfies [string, Partial<DocumentDetail>, string][])("is %s", async (_, changes, words) => {
+    await open({ ...DOCUMENT, ...changes });
+
+    expect(screen.getByText("Next:").parentElement).toHaveTextContent(words);
+  });
+
+  it("is not shown where nothing can be changed", async () => {
+    await open(DOCUMENT, { read_only: true });
+
+    expect(screen.queryByText("Next:")).not.toBeInTheDocument();
   });
 });

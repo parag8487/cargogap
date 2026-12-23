@@ -12,6 +12,7 @@ import { StartScreen } from "./features/cases/StartScreen";
 import { TokenGate } from "./features/cases/TokenGate";
 import { Workspace } from "./features/cases/Workspace";
 import { WorkspaceSkeleton } from "./features/cases/WorkspaceSkeleton";
+import { remember, remembers } from "./lib/remembered";
 import { useTitle } from "./lib/use-title";
 import { useUrlState } from "./lib/use-url-state";
 
@@ -53,20 +54,57 @@ function Shell({ capabilities, cases }: { capabilities: Capabilities; cases: Cas
   const [home, setHome] = useState(latest);
   if (home === null && latest !== null) setHome(latest);
   const caseId = url.caseId ?? home;
+  const [touring, setTouring] = useState(false);
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <AppHeader capabilities={capabilities} cases={cases} caseId={caseId} onOpen={open} />
-      {caseId ? (
-        <CaseScreen key={caseId} caseId={caseId} capabilities={capabilities} />
+      <AppHeader
+        capabilities={capabilities}
+        cases={cases}
+        caseId={caseId}
+        onOpen={open}
+        onAbout={() => {
+          navigate({ documentId: null, view: "about" });
+        }}
+        onTour={() => {
+          navigate({ documentId: null, view: "comparison" });
+          setTouring(true);
+        }}
+      />
+      {caseId && url.view !== "about" ? (
+        <CaseScreen
+          key={caseId}
+          caseId={caseId}
+          capabilities={capabilities}
+          touring={touring}
+          onTourEnd={() => {
+            setTouring(false);
+          }}
+        />
       ) : (
-        <StartScreen capabilities={capabilities} onOpen={open} />
+        <StartScreen
+          capabilities={capabilities}
+          onOpen={open}
+          onSample={(id) => {
+            open(id);
+            // Once is an offer. Every time would be in the way.
+            if (!remembers("tour-seen")) setTouring(true);
+            remember("tour-seen");
+          }}
+        />
       )}
     </div>
   );
 }
 
-function CaseScreen({ caseId, capabilities }: { caseId: string; capabilities: Capabilities }) {
+interface CaseScreenProps {
+  caseId: string;
+  capabilities: Capabilities;
+  touring: boolean;
+  onTourEnd: () => void;
+}
+
+function CaseScreen({ caseId, capabilities, touring, onTourEnd }: CaseScreenProps) {
   const [url, navigate] = useUrlState();
   const detail = useCase(caseId);
 
@@ -107,7 +145,9 @@ function CaseScreen({ caseId, capabilities }: { caseId: string; capabilities: Ca
     <Workspace
       detail={detail.data}
       capabilities={capabilities}
-      view={url.view}
+      view={url.view === "records" ? "records" : "comparison"}
+      touring={touring}
+      onTourEnd={onTourEnd}
       onView={(view) => {
         navigate({ view });
       }}

@@ -226,6 +226,8 @@ const traceSchema = z.object({
   legs: z.array(legSchema),
   events: z.record(eventTypeSchema, time.nullable()),
   explanation: z.array(z.string()),
+  /** The sentence that names the cause. Results stored without it have none. */
+  reason: z.string().nullish(),
   limitations: z.array(z.string()),
 });
 

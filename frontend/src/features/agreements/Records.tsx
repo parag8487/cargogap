@@ -20,7 +20,11 @@ export function Records({ detail, capabilities, onDocument }: RecordsProps) {
 
   return (
     <>
-      <section aria-labelledby="agreements-heading" className="border-b border-line px-4 py-4">
+      <section
+        aria-labelledby="agreements-heading"
+        data-tour="agreements"
+        className="scroll-mt-4 border-b border-line px-4 py-4"
+      >
         <h2 id="agreements-heading" className="text-base font-semibold">
           Agreements
         </h2>
@@ -45,6 +49,9 @@ export function Records({ detail, capabilities, onDocument }: RecordsProps) {
           target={target}
           maxBytes={capabilities.max_upload_bytes}
           isDemo={capabilities.guest_days !== null}
+          sampleAmendment={
+            detail.mode === "sample" && target.role === "sale" && target.kind === "amendment"
+          }
           onClose={() => {
             setTarget(null);
           }}

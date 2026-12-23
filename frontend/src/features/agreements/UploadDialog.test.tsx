@@ -17,13 +17,14 @@ function changedOnDisk(name: string): File {
   return file;
 }
 
-function startUpload(onUploaded: (id: string) => void) {
+function startUpload(onUploaded: (id: string) => void, sampleAmendment = false) {
   renderApp(
     <UploadDialog
       caseId={CASE_ID}
-      target={{ role: "sale", kind: "agreement" }}
+      target={{ role: "sale", kind: sampleAmendment ? "amendment" : "agreement" }}
       maxBytes={1024}
       isDemo={false}
+      sampleAmendment={sampleAmendment}
       onClose={() => undefined}
       onUploaded={onUploaded}
     />,
@@ -72,4 +73,22 @@ it("asks for a statement of facts again when it can no longer be read", async ()
   expect(await screen.findByRole("alert")).toHaveTextContent(UNREADABLE);
   expect(chooser.files).toHaveLength(0);
   expect(calls).toEqual([]);
+});
+
+it("uploads the sample's signed amendment for visitors who do not have the file", async () => {
+  const calls = serve({
+    "GET /samples/golden/amendment": () => ({ json: "%PDF" }),
+    [UPLOAD]: () => ({ json: agreementDocument() }),
+  });
+  const onUploaded = vi.fn();
+  startUpload(onUploaded, true);
+
+  await userEvent.click(screen.getByRole("button", { name: "Use the signed amendment" }));
+
+  await vi.waitFor(() => {
+    expect(onUploaded).toHaveBeenCalled();
+  });
+  const form = calls[1]?.body as FormData;
+  expect([form.get("role"), form.get("kind")]).toEqual(["sale", "amendment"]);
+  expect((form.get("file") as File).name).toBe("sale-amendment-accepted.pdf");
 });

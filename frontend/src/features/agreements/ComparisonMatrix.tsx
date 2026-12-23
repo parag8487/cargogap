@@ -1,9 +1,11 @@
 import { EqualNot } from "lucide-react";
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 
 import type { Agreement, Applicability, Role, TermField } from "../../api/schema";
+import { Help } from "../../components/Help";
 import { cx } from "../../lib/cx";
 import { formatHours, formatRate } from "../../lib/format";
+import type { HelpTopic } from "../../lib/help";
 import { APPLICABILITY_LABELS, ORIGIN_LABELS, ROLE_LABELS } from "../../lib/labels";
 import {
   competingVersions,
@@ -16,6 +18,7 @@ import type { Selection } from "./EvidencePanel";
 
 interface MatrixRow {
   key: string;
+  help: HelpTopic;
   label: string;
   field: TermField;
   compared?: ComparedRow;
@@ -27,6 +30,7 @@ interface MatrixRow {
 const ROWS: MatrixRow[] = [
   {
     key: "applicability",
+    help: "applicability",
     label: "Discharge demurrage",
     field: "applicability",
     render: ({ operative }) => {
@@ -38,6 +42,7 @@ const ROWS: MatrixRow[] = [
   },
   {
     key: "rate",
+    help: "rate",
     label: "Rate",
     field: "daily_rate",
     compared: "rate",
@@ -49,6 +54,7 @@ const ROWS: MatrixRow[] = [
   },
   {
     key: "time",
+    help: "time",
     label: "Allowed time",
     field: "allowed_hours",
     compared: "time",
@@ -58,6 +64,7 @@ const ROWS: MatrixRow[] = [
   },
   {
     key: "start",
+    help: "start",
     label: "Clock starts at",
     field: "start_rule",
     compared: "start",
@@ -86,6 +93,7 @@ const COLUMNS: Role[] = ["charter", "sale", "purchase"];
 
 export function ComparisonMatrix(props: ComparisonMatrixProps) {
   const { selection, onSelect } = props;
+  const wide = useSyncExternalStore(onWidthChange, isWide);
   const agreements = COLUMNS.flatMap(
     (role) => props.agreements.find((item) => item.role === role) ?? [],
   );
@@ -94,20 +102,24 @@ export function ComparisonMatrix(props: ComparisonMatrixProps) {
   const mismatches = charter && sale ? mismatchedRows(charter, sale) : new Set<ComparedRow>();
 
   return (
-    <section aria-labelledby="matrix-heading" className="px-4 py-4">
+    <section aria-labelledby="matrix-heading" data-tour="matrix" className="scroll-mt-4 px-4 py-4">
       <h2 id="matrix-heading" className="text-base font-semibold">
         What each agreement says
       </h2>
       <p className="text-sm text-ink-2">{charter && sale && summarise(charter, sale)}</p>
       <div className="relative mt-3 overflow-x-auto">
-        <table className="w-full min-w-xl table-fixed border-collapse text-sm">
+        <table className="w-full table-fixed border-collapse text-sm sm:min-w-xl">
           <thead>
             <tr className="border-b border-line-strong text-left align-bottom">
-              <th scope="col" className="w-36 py-2 pr-3 font-medium text-ink-2 max-sm:w-26">
+              <th scope="col" className="w-44 py-2 pr-3 font-medium text-ink-2 max-sm:hidden">
                 Term
               </th>
               {agreements.map((agreement) => (
-                <th key={agreement.role} scope="col" className="px-2.5 py-2 font-semibold">
+                <th
+                  key={agreement.role}
+                  scope="col"
+                  className="px-2.5 py-2 font-semibold max-sm:px-1.5 max-sm:text-xs"
+                >
                   {ROLE_LABELS[agreement.role]}
                 </th>
               ))}
@@ -115,10 +127,12 @@ export function ComparisonMatrix(props: ComparisonMatrixProps) {
           </thead>
           <tbody>
             {ROWS.map((row) => (
-              <tr key={row.key} className="border-b border-line align-top">
-                <th scope="row" className="py-2 pr-3 text-left font-normal text-ink-2">
-                  {row.label}
-                </th>
+              <Row
+                key={row.key}
+                label={row.label}
+                help={row.help}
+                columns={wide ? null : agreements.length}
+              >
                 {agreements.map((agreement) => (
                   <TermCell
                     key={agreement.role}
@@ -133,33 +147,77 @@ export function ComparisonMatrix(props: ComparisonMatrixProps) {
                     onSelect={onSelect}
                   />
                 ))}
-              </tr>
+              </Row>
             ))}
-            <tr className="border-b border-line align-top">
-              <th scope="row" className="py-2 pr-3 text-left font-normal text-ink-2">
-                Version in force
-              </th>
+            <Row label="Version in force" help="version" columns={wide ? null : agreements.length}>
               {agreements.map((agreement) => (
-                <td key={agreement.role} className="px-2.5 py-2">
+                <td key={agreement.role} className="px-2.5 py-2 max-sm:px-1.5">
                   <VersionsInForce agreement={agreement} />
                 </td>
               ))}
-            </tr>
-            <tr className="align-top">
-              <th scope="row" className="py-2 pr-3 text-left font-normal text-ink-2">
-                Evidence
-              </th>
+            </Row>
+            <Row label="Evidence" help="cited" columns={wide ? null : agreements.length}>
               {agreements.map((agreement) => (
-                <td key={agreement.role} className="px-2.5 py-2">
+                <td key={agreement.role} className="px-2.5 py-2 max-sm:px-1.5">
                   <EvidenceStatus agreement={agreement} />
                 </td>
               ))}
-            </tr>
+            </Row>
           </tbody>
         </table>
       </div>
     </section>
   );
+}
+
+interface RowProps {
+  label: string;
+  help: HelpTopic;
+  /** How many agreements the label spans when it sits above them, on a phone. */
+  columns: number | null;
+  children: ReactNode;
+}
+
+/** On a phone the label sits above its row, which leaves the full width to the agreements. */
+function Row({ label, help, columns, children }: RowProps) {
+  const name = (
+    <span className="flex items-center gap-0.5">
+      {label}
+      <Help topic={help} className="sm:-my-0.5" />
+    </span>
+  );
+  return (
+    <>
+      {columns !== null && (
+        <tr>
+          <th
+            scope="colgroup"
+            colSpan={columns}
+            className="px-1.5 pt-2 text-left font-normal text-ink-2"
+          >
+            {name}
+          </th>
+        </tr>
+      )}
+      <tr className="border-b border-line align-top last:border-0">
+        {columns === null && (
+          <th scope="row" className="py-2 pr-3 text-left font-normal text-ink-2">
+            {name}
+          </th>
+        )}
+        {children}
+      </tr>
+    </>
+  );
+}
+
+const isWide = () => window.innerWidth >= 640;
+
+function onWidthChange(listener: () => void) {
+  window.addEventListener("resize", listener);
+  return () => {
+    window.removeEventListener("resize", listener);
+  };
 }
 
 interface TermCellProps {
@@ -174,7 +232,7 @@ function TermCell({ row, agreement, mismatch, selected, onSelect }: TermCellProp
   const applies = agreement.operative.applicability?.value;
   if (row.conditional && applies === "not_applicable") {
     return (
-      <td className="px-2.5 py-2 text-ink-3">
+      <td className="px-2.5 py-2 text-ink-3 max-sm:px-1.5">
         <span aria-hidden>–</span>
         <span className="sr-only">Not relevant, demurrage does not apply</span>
       </td>
@@ -183,7 +241,7 @@ function TermCell({ row, agreement, mismatch, selected, onSelect }: TermCellProp
   const value = row.render(agreement);
   if (value === null) {
     return (
-      <td className="px-2.5 py-2 text-warn">
+      <td className="px-2.5 py-2 text-warn max-sm:px-1.5">
         {competingVersions(agreement).length > 0 ? "Versions conflict" : "Not reviewed"}
       </td>
     );
@@ -199,7 +257,7 @@ function TermCell({ row, agreement, mismatch, selected, onSelect }: TermCellProp
           onSelect({ role: agreement.role, field: row.field });
         }}
         className={cx(
-          "flex h-full w-full flex-wrap content-start items-baseline gap-x-2.5 border-l-2 px-2 py-2 text-left -outline-offset-2 transition-colors duration-100",
+          "flex h-full w-full flex-wrap content-start items-baseline gap-x-2.5 border-l-2 px-2 py-2 text-left max-sm:px-1 -outline-offset-2 transition-colors duration-100",
           mismatch ? "border-bad" : "border-transparent",
           selected ? "ring-2 ring-accent ring-inset" : !mismatch && "hover:bg-sunken",
         )}

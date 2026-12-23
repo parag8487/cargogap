@@ -1,4 +1,4 @@
-import { FlaskConical, Plus } from "lucide-react";
+import { FlaskConical, Info, Plus, Route } from "lucide-react";
 import { useState } from "react";
 
 import { useLoadSample } from "../../api/queries";
@@ -13,9 +13,18 @@ interface AppHeaderProps {
   cases: CaseSummary[];
   caseId: string | null;
   onOpen: (caseId: string) => void;
+  onAbout: () => void;
+  onTour: () => void;
 }
 
-export function AppHeader({ capabilities, cases, caseId, onOpen }: AppHeaderProps) {
+export function AppHeader({
+  capabilities,
+  cases,
+  caseId,
+  onOpen,
+  onAbout,
+  onTour,
+}: AppHeaderProps) {
   const [creating, setCreating] = useState(false);
   const loadSample = useLoadSample();
   const current = cases.find((item) => item.id === caseId);
@@ -47,6 +56,16 @@ export function AppHeader({ capabilities, cases, caseId, onOpen }: AppHeaderProp
             </select>
           </label>
         )}
+        {cases.length > 0 && (
+          <div data-tour="guide" className="flex scroll-mt-4 gap-1 sm:order-1 sm:ml-auto">
+            <Button tone="onBarQuiet" icon={Route} onClick={onTour}>
+              <span className="max-sm:sr-only">Tour</span>
+            </Button>
+            <Button tone="onBarQuiet" icon={Info} onClick={onAbout}>
+              <span className="max-sm:sr-only">About</span>
+            </Button>
+          </div>
+        )}
         {current && (
           <p className="flex flex-wrap items-center gap-x-3 text-sm text-bar-ink">
             <span className="flex items-center gap-1.5">
@@ -59,7 +78,7 @@ export function AppHeader({ capabilities, cases, caseId, onOpen }: AppHeaderProp
             </span>
           </p>
         )}
-        <div className="ml-auto flex items-center gap-2 max-sm:ml-0">
+        <div className="flex items-center gap-2 sm:order-2 sm:last:ml-0">
           {capabilities.read_only ? (
             <p className="text-sm text-bar-ink">
               Read-only sample. Scenarios work, changes do not.

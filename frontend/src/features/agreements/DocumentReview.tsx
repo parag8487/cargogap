@@ -162,6 +162,11 @@ function Review({
           </div>
         </section>
         <div className="min-w-0 divide-y divide-line border-line max-lg:border-t lg:border-l">
+          {!capabilities.read_only && document.status !== "rejected" && (
+            <p role="status" className="bg-accent-soft px-4 py-2.5 text-sm">
+              <span className="font-semibold">Next:</span> {nextStep(document)}
+            </p>
+          )}
           <ExtractionBar caseId={detail.id} document={document} capabilities={capabilities} />
           <TermsForm
             // A new proposal or approval starts the form again from what the server holds.
@@ -184,4 +189,15 @@ function Review({
       </div>
     </main>
   );
+}
+
+/** What a reviewer has to do before this document counts, one thing at a time. */
+function nextStep(document: DocumentDetail): string {
+  if (document.declared_status === "draft") {
+    return "this is a draft and cannot be accepted. Go back and add the signed version.";
+  }
+  if (document.candidate) return "compare the proposed terms with the page, then approve them.";
+  if (!document.approved) return "propose the terms with a button below, or fill them in yourself.";
+  if (document.status !== "accepted") return "say at the bottom whether this version is in force.";
+  return "go back to the case, and recalculate if its result is out of date.";
 }

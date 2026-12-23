@@ -136,6 +136,15 @@ function Quote({ detail, term, evidence, review }: QuoteProps) {
         </p>
       )}
       <ErrorNotice error={document.error} />
+      {document.isPending && (
+        // As tall as the page that replaces it, so that nothing below jumps.
+        <p
+          role="status"
+          className="h-56 rounded-sm border border-line-strong p-3 text-sm text-ink-3"
+        >
+          Loading page {evidence.page}
+        </p>
+      )}
       {document.data && (
         <PageView
           caseId={detail.id}

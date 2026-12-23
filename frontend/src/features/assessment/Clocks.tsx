@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { ScenarioEvents } from "../../api/queries";
 import type { CaseDetail } from "../../api/schema";
 import { Button } from "../../components/Button";
+import { Help } from "../../components/Help";
 import { cx } from "../../lib/cx";
 import type { ActiveScenario } from "../cases/CaseBand";
 import { ScenarioControls } from "./ScenarioControls";
@@ -28,11 +29,16 @@ export function Clocks({ detail, scenario, result, onScenario }: ClocksProps) {
   const changed = scenario !== null && Object.keys(scenario).length > 0;
 
   return (
-    <section aria-labelledby="clocks-heading" className="border-b border-line px-4 py-4">
+    <section
+      aria-labelledby="clocks-heading"
+      data-tour="clocks"
+      className="scroll-mt-4 border-b border-line px-4 py-4"
+    >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h2 id="clocks-heading" className="text-base font-semibold">
           When each clock runs
         </h2>
+        <Help topic="clocks" className="-ml-3" />
         {hasClocks && (
           <button
             type="button"
@@ -65,7 +71,8 @@ export function Clocks({ detail, scenario, result, onScenario }: ClocksProps) {
             onClick={() => {
               onScenario(scenario ? null : {});
             }}
-            className="flex h-8 items-center gap-2 rounded-sm px-1 text-sm font-medium disabled:cursor-not-allowed disabled:text-ink-3"
+            data-tour="what-if"
+            className="flex h-8 scroll-mt-4 items-center gap-2 rounded-sm px-1 text-sm font-medium disabled:cursor-not-allowed disabled:text-ink-3"
           >
             <span
               aria-hidden
@@ -83,6 +90,7 @@ export function Clocks({ detail, scenario, result, onScenario }: ClocksProps) {
             </span>
             What-if
           </button>
+          <Help topic="whatIf" className="-ml-1" />
         </div>
       </div>
       {outdated && (
