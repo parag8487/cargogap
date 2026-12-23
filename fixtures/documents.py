@@ -210,6 +210,16 @@ ALTERNATES = (
         ),
         path="alternates/sale-embedded-instructions.pdf",
     ),
+    replace(
+        SALE.with_clause(
+            "Terminal notes",
+            *(
+                f"Note {number}. " + "The terminal keeps this record for information only. " * 12
+                for number in range(1, 121)
+            ),
+        ),
+        path="alternates/sale-long.pdf",
+    ),
 )
 
 SOF_HEADER = ("cargo_ref", "discharge_port", "event", "timestamp", "remark")
