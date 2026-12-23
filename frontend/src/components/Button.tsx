@@ -31,15 +31,22 @@ export function Button({
   disabled,
   className,
   children,
+  onClick,
   ...rest
 }: ButtonProps) {
   return (
     <button
       type="button"
-      disabled={disabled === true || busy}
+      disabled={disabled}
+      // Not "disabled" while busy, because that would drop keyboard focus.
+      aria-disabled={busy || undefined}
       aria-busy={busy}
+      onClick={(event) => {
+        if (busy) event.preventDefault();
+        else onClick?.(event);
+      }}
       className={cx(
-        "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-sm px-3 text-sm font-medium whitespace-nowrap transition-colors duration-100 disabled:cursor-not-allowed",
+        "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-sm px-3 text-sm font-medium whitespace-nowrap transition-colors duration-100 disabled:cursor-not-allowed aria-busy:cursor-progress",
         TONES[tone],
         className,
       )}

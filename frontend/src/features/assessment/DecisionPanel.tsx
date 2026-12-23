@@ -2,12 +2,12 @@ import { Sparkle } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
 
 import { useDecide, useExplain } from "../../api/queries";
-import type { Capabilities, CaseDetail, ReviewStatus } from "../../api/schema";
+import type { Assessment, Capabilities, CaseDetail, ReviewStatus } from "../../api/schema";
 import { Button } from "../../components/Button";
 import { TextAreaField } from "../../components/fields";
 import { ErrorNotice } from "../../components/Notice";
 import { cx } from "../../lib/cx";
-import { formatMoment } from "../../lib/format";
+import { formatMoment, isZero } from "../../lib/format";
 import { REVIEW_LABELS } from "../../lib/labels";
 
 const OPTIONS: { value: Exclude<ReviewStatus, "open">; label: string; detail: string }[] = [
@@ -45,7 +45,7 @@ export function DecisionPanel({ detail, capabilities, scenarioActive }: Decision
     <div className="space-y-5">
       <section aria-labelledby="explanation-heading">
         <h2 id="explanation-heading" className="text-base font-semibold">
-          Why there is {current?.uncovered_exposure === "0.00" ? "no" : "a"} difference
+          {current ? explanationTitle(current) : "Why there is a difference"}
         </h2>
         {current ? (
           <>
@@ -72,7 +72,6 @@ export function DecisionPanel({ detail, capabilities, scenarioActive }: Decision
         )}
       </section>
       <DecisionForm
-        key={detail.revision}
         detail={detail}
         assessmentId={current?.id ?? null}
         readOnly={capabilities.read_only}
@@ -107,6 +106,11 @@ interface DecisionFormProps {
   scenarioActive: boolean;
 }
 
+function explanationTitle({ uncovered_exposure, signed_difference }: Assessment): string {
+  if (!isZero(uncovered_exposure)) return "Why there is a difference";
+  return isZero(signed_difference) ? "Why there is no difference" : "Why nothing is uncovered";
+}
+
 function DecisionForm({ detail, assessmentId, readOnly, scenarioActive }: DecisionFormProps) {
   const decide = useDecide(detail.id);
   const [disposition, setDisposition] = useState<string>("");
@@ -119,12 +123,20 @@ function DecisionForm({ detail, assessmentId, readOnly, scenarioActive }: Decisi
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    decide.mutate({
-      expected_revision: detail.revision,
-      assessment_id: assessmentId,
-      disposition,
-      rationale: rationale.trim(),
-    });
+    decide.mutate(
+      {
+        expected_revision: detail.revision,
+        assessment_id: assessmentId,
+        disposition,
+        rationale: rationale.trim(),
+      },
+      {
+        onSuccess: () => {
+          setDisposition("");
+          setRationale("");
+        },
+      },
+    );
   }
 
   return (
@@ -187,14 +199,12 @@ function DecisionForm({ detail, assessmentId, readOnly, scenarioActive }: Decisi
       />
       <ErrorNotice error={decide.error} />
       <div className="flex flex-wrap items-center gap-3">
-        <Button
-          type="submit"
-          tone="primary"
-          busy={decide.isPending}
-          disabled={blocked !== null || !disposition}
-        >
+        <Button type="submit" tone="primary" busy={decide.isPending} disabled={blocked !== null}>
           Record decision
         </Button>
+        <p role="status" className="text-sm font-medium text-accent-strong empty:hidden">
+          {decide.isSuccess && !disposition && "Decision recorded."}
+        </p>
         {blocked && <p className="min-w-0 flex-1 text-sm text-ink-2">{blocked}</p>}
       </div>
     </form>
