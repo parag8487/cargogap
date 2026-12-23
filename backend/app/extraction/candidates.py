@@ -9,15 +9,16 @@ from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from app.domain.terms import FIELD_LABELS, Applicability, Role, StartRule
+from app.text import multi_line, single_line
 
 SCHEMA_VERSION = "terms-1"
 
 Hours = Annotated[Decimal, Field(ge=0, le=2000, decimal_places=2)]
 Rate = Annotated[Decimal, Field(gt=0, le=10_000_000, decimal_places=2)]
-ShortText = Annotated[str, Field(min_length=1, max_length=80)]
+ShortText = Annotated[str, Field(min_length=1, max_length=80), AfterValidator(single_line)]
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,7 +53,7 @@ class Issue(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     kind: IssueKind
-    description: str = Field(min_length=3, max_length=400)
+    description: Annotated[str, AfterValidator(multi_line)] = Field(min_length=3, max_length=400)
     paragraph: str | None = None
 
 

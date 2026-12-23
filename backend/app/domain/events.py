@@ -63,6 +63,8 @@ class EventInputs:
         return replace(self, **changes)
 
 
+#: A year outside this range is a typing error, not a port event.
+_FIRST_YEAR, _LAST_YEAR = 2000, 2100
 _ISO_WITH_OFFSET = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})")
 
 
@@ -79,6 +81,11 @@ def parse_timestamp(text: str) -> datetime:
             "for example 2030-01-10T00:00Z or 2030-01-10T04:00+04:00."
         )
     try:
-        return datetime.fromisoformat(candidate).astimezone(UTC)
+        moment = datetime.fromisoformat(candidate)
     except ValueError as error:
         raise TimestampError(f"'{candidate}' is not a real date and time.") from error
+    if not _FIRST_YEAR <= moment.year <= _LAST_YEAR:
+        raise TimestampError(
+            f"'{candidate}' is not in the years {_FIRST_YEAR} to {_LAST_YEAR}. Check the year."
+        )
+    return moment.astimezone(UTC)

@@ -5,12 +5,14 @@ stdin and writes a single result to stdout. Exit code 3 means the file was under
 """
 
 import json
+import re
 import sys
 
 import pymupdf
 
 MEMORY_LIMIT_BYTES = 1024**3
 REJECTED = 3
+CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 
 
 class RejectedError(Exception):
@@ -53,7 +55,7 @@ def extract(document: pymupdf.Document, max_pages: int) -> bytes:
         offset = 0
         ordinal = 0
         for x0, y0, x1, y1, raw, _, kind in page.get_text("blocks", sort=True):
-            text = " ".join(raw.split()) if kind == 0 else ""
+            text = " ".join(CONTROL_CHARACTERS.sub(" ", raw).split()) if kind == 0 else ""
             if not text:
                 continue
             ordinal += 1

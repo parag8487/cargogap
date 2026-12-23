@@ -7,24 +7,34 @@ import io
 import json
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+)
 
 from app.domain.events import EventType, TimestampError, parse_timestamp
 from app.errors import invalid_fields
+from app.text import single_line
 
 MAX_SOF_BYTES = 256 * 1024
 _HEADINGS = "cargo_ref, discharge_port, event, timestamp and remark"
+_Cell = Annotated[str, AfterValidator(single_line)]
 
 
 class _Row(BaseModel):
     model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
 
-    cargo_ref: str = Field(min_length=1, max_length=40)
-    discharge_port: str = Field(min_length=1, max_length=80)
+    cargo_ref: _Cell = Field(min_length=1, max_length=40)
+    discharge_port: _Cell = Field(min_length=1, max_length=80)
     event: EventType
-    timestamp: str = Field(min_length=1, max_length=40)
-    remark: str | None = Field(default=None, max_length=500)
+    timestamp: _Cell = Field(min_length=1, max_length=40)
+    remark: _Cell | None = Field(default=None, max_length=500)
 
 
 _ROWS = TypeAdapter(list[_Row])
@@ -56,7 +66,10 @@ def parse_sof(filename: str, data: bytes) -> StatementOfFacts:
         rows = _ROWS.validate_python(raw)
     except ValidationError as error:
         problems = [
-            (f"row {int(item['loc'][0]) + 1}", f"{item['loc'][-1]}: {item['msg']}")
+            (
+                f"row {int(item['loc'][0]) + 1}",
+                f"{item['loc'][-1]}: {item['msg'].removeprefix('Value error, ')}",
+            )
             for item in error.errors()
             if item["loc"]
         ]
@@ -95,5 +108,5 @@ def _csv_rows(text: str) -> list[dict[str, str]]:
 def _json_rows(text: str) -> object:
     try:
         return json.loads(text)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, RecursionError):
         raise invalid_fields("The file is not valid JSON.", ("file", "Check the export.")) from None

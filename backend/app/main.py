@@ -74,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_exception_handler(AppError, _handle_app_error)
     app.add_exception_handler(RequestValidationError, _handle_validation_error)
     app.add_exception_handler(StorageError, _handle_storage_error)
+    app.add_exception_handler(Exception, _handle_unexpected_error)
     app.include_router(router)
     _serve_frontend(app, settings)
     return app
@@ -170,8 +171,13 @@ async def _handle_app_error(_: Request, error: Exception) -> JSONResponse:
 async def _handle_validation_error(_: Request, error: Exception) -> JSONResponse:
     if not isinstance(error, RequestValidationError):
         raise error
+    if any(item["loc"] and item["loc"][0] == "path" for item in error.errors()):
+        return error_response(404, "not_found", "There is nothing at this address.")
     fields = tuple(
-        FieldProblem(str(item["loc"][-1]) if item["loc"] else "request", item["msg"])
+        FieldProblem(
+            str(item["loc"][-1]) if item["loc"] else "request",
+            item["msg"].removeprefix("Value error, "),
+        )
         for item in error.errors()
     )
     return error_response(422, "invalid_input", "Some values are not valid.", fields)
@@ -181,4 +187,12 @@ async def _handle_storage_error(_: Request, error: Exception) -> JSONResponse:
     logger.error("storage failure", extra={"error_code": "storage"}, exc_info=error)
     return error_response(
         500, "document_unavailable", "The stored document is missing or was altered."
+    )
+
+
+async def _handle_unexpected_error(_: Request, error: Exception) -> JSONResponse:
+    """Keep the error format for a defect. The server still logs the traceback."""
+    logger.error("unexpected failure", extra={"error_code": "internal_error"}, exc_info=error)
+    return error_response(
+        500, "internal_error", "Something went wrong on the server. The problem was logged."
     )

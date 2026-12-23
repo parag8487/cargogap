@@ -34,3 +34,12 @@ def test_offsets_are_normalised_to_utc(text: str, expected: datetime) -> None:
 def test_ambiguous_or_invalid_timestamps_are_rejected(text: str) -> None:
     with pytest.raises(TimestampError):
         parse_timestamp(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["9999-12-31T23:59-12:00", "0001-01-01T00:00+14:00", "1999-12-31T23:59Z", "2303-01-10T00:00Z"],
+)
+def test_years_outside_the_supported_range_are_rejected(text: str) -> None:
+    with pytest.raises(TimestampError, match="2000 to 2100"):
+        parse_timestamp(text)
