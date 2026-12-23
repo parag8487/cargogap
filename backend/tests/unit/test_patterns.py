@@ -5,7 +5,12 @@ from decimal import Decimal
 import pytest
 
 from app.domain.terms import Applicability, Role, StartRule
-from app.extraction.candidates import CandidateTerms, Paragraph, verify_citations
+from app.extraction.candidates import (
+    CandidateTerms,
+    Paragraph,
+    value_appears_in,
+    verify_citations,
+)
 from app.extraction.patterns import read_terms
 from app.integrations.pdf import PdfLimits, extract_paragraphs
 
@@ -104,3 +109,31 @@ def test_citations_that_do_not_match_the_page_are_dropped() -> None:
 )
 def test_ordinary_words_after_discharge_port_are_not_taken_for_its_name(text: str) -> None:
     assert read_terms([Paragraph("p1.1", text)]).discharge_port is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Laytime allowed shall run from 2400 hours",
+        "Time allowed for discharge is 36.125 hours.",
+        "Demurrage is payable at USD 25,000,000 per day.",
+        "DISCHARGE PORT " + " ".join(["MERIDIAN"] * 90),
+        "Laytime allowed to begin at 0600 hours",
+    ],
+)
+def test_text_with_unusable_values_is_read_without_them(text: str) -> None:
+    found = values(read_terms([Paragraph("p1.1", text)]))
+
+    assert "allowed_hours" not in found
+    assert "daily_rate" not in found
+
+
+def test_a_loading_port_rate_does_not_make_demurrage_apply_at_discharge() -> None:
+    text = "Demurrage at the loading port at USD 20,000 per day is for the seller's account."
+
+    assert "applicability" not in values(read_terms([Paragraph("p1.1", text)]))
+
+
+def test_numbers_in_words_are_recognised_up_to_ninety_nine() -> None:
+    assert value_appears_in(Decimal(96), "ninety-six hours")
+    assert value_appears_in(Decimal(84), "eighty four running hours")

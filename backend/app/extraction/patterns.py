@@ -11,6 +11,8 @@ from collections.abc import Callable, Iterable, Sequence
 from decimal import Decimal
 from typing import Any
 
+from pydantic import ValidationError
+
 from app.domain.terms import Applicability, Role, StartRule
 
 from .candidates import CandidateTerms, Cited, Paragraph
@@ -27,15 +29,17 @@ _ROLES = (
 )
 _CARGO = _pattern(r"\bcargo ref(?:erence)?\.?:?\s*([A-Z]{1,6}-\d{1,8})")
 #: Case matters after the label: a port is a name, not whatever words come next.
-_PORT = re.compile(r"\b(?i:discharge port):?\s*([A-Z][\w'-]*(?:\s[A-Z][\w'-]*)*)")
+_PORT = re.compile(r"\b(?i:discharge port):?\s*([A-Z][\w'-]*(?:\s[A-Z][\w'-]*){0,4})")
 _ALLOWED = _pattern(
-    r"\b(?:lay)?time allowed\b[^.]{0,40}?\b(\d+(?:\.\d+)?)\s*(?:running |consecutive )?hours"
+    # "0600 hours" is a time of day, not an allowance.
+    r"\b(?:lay)?time allowed\b[^.]{0,40}?\b(?!0\d)(\d+(?:\.\d+)?)\s*(?:running |consecutive )?hours"
 )
 _RATE = _pattern(r"\bdemurrage\b[^.]{0,60}?\b([A-Z]{3})\s*(\d[\d,]*(?:\.\d{1,2})?)\s*per day\b")
 _NO_DISCHARGE = _pattern(
     r"\bno liability\b.{0,80}\bdemurrage\b.{0,60}\bdischarge port"
     r"|\bdemurrage\b.{0,60}\bloading port only\b"
 )
+_LOADING_ONLY = _pattern(r"^(?=.*\bloading port\b)(?!.*\bdischarg)")
 _CLOCK = _pattern(
     r"earlier of (\d+(?:\.\d+)?) hours after (?:a )?valid notice of readiness"
     r".{0,40}? and (?:the )?actual commencement of discharge"
@@ -56,13 +60,25 @@ def read_terms(paragraphs: Sequence[Paragraph]) -> CandidateTerms:
     for paragraph, match in _matches(paragraphs, _RATE):
         fields["currency"] = _cite(match.group(1).upper(), paragraph, match)
         fields["daily_rate"] = _cite(Decimal(match.group(2).replace(",", "")), paragraph, match)
-        fields["applicability"] = _cite(Applicability.APPLICABLE, paragraph, match)
+        if not _LOADING_ONLY.search(paragraph.text):
+            fields["applicability"] = _cite(Applicability.APPLICABLE, paragraph, match)
         break
     for paragraph, match in _matches(paragraphs, _NO_DISCHARGE):
         # The liability sentence is better evidence than the loading-port one, so keep the last.
         fields["applicability"] = _cite(Applicability.NOT_APPLICABLE, paragraph, match)
     fields.update(_clock(paragraphs))
-    return CandidateTerms(**{name: value for name, value in fields.items() if value is not None})
+    return CandidateTerms(
+        **{name: value for name, value in fields.items() if value and _usable(name, value)}
+    )
+
+
+def _usable(name: str, value: Cited[Any]) -> bool:
+    """Text such as "from 2400 hours" can match a pattern without holding a possible value."""
+    try:
+        CandidateTerms.model_validate({name: value})
+    except ValidationError:
+        return False
+    return True
 
 
 def _role(paragraphs: Sequence[Paragraph]) -> Cited[Role] | None:

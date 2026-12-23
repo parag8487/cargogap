@@ -19,6 +19,7 @@ SCHEMA_VERSION = "terms-1"
 Hours = Annotated[Decimal, Field(ge=0, le=2000, decimal_places=2)]
 Rate = Annotated[Decimal, Field(gt=0, le=10_000_000, decimal_places=2)]
 ShortText = Annotated[str, Field(min_length=1, max_length=80), AfterValidator(single_line)]
+ReferenceText = Annotated[str, Field(min_length=1, max_length=40), AfterValidator(single_line)]
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,7 +71,7 @@ class CandidateTerms(BaseModel):
         default=None,
         description="Whether demurrage applies at the discharge port under this document.",
     )
-    cargo_ref: Cited[ShortText] | None = None
+    cargo_ref: Cited[ReferenceText] | None = None
     discharge_port: Cited[ShortText] | None = Field(default=None, description="Port name only.")
     currency: Cited[Annotated[str, Field(pattern=r"^[A-Z]{3}$")]] | None = Field(
         default=None, description="ISO 4217 code of the demurrage rate."
@@ -137,7 +138,16 @@ _UNITS = (
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
     "fifteen sixteen seventeen eighteen nineteen"
 ).split()
-_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70}
+_TENS = {
+    "twenty": 20,
+    "thirty": 30,
+    "forty": 40,
+    "fifty": 50,
+    "sixty": 60,
+    "seventy": 70,
+    "eighty": 80,
+    "ninety": 90,
+}
 
 
 def value_appears_in(value: object, text: str) -> bool:
