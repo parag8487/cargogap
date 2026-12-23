@@ -8,6 +8,28 @@ import { openFreshSample, openRecords } from "./app";
 const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
   { name: "comparison", open: async () => {} },
   {
+    name: "introduction",
+    open: async (page) => {
+      await page.getByRole("button", { name: "About" }).click();
+      await expect(page.getByRole("heading", { name: "Who does what" })).toBeVisible();
+    },
+  },
+  {
+    name: "tour",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Tour" }).click();
+      await page.getByRole("button", { name: "Next" }).click();
+      await expect(page.getByRole("dialog", { name: "Two contracts, two clocks" })).toBeVisible();
+    },
+  },
+  {
+    name: "explanation",
+    open: async (page) => {
+      await page.getByRole("button", { name: "What is this: The two clocks" }).click();
+      await expect(page.getByText("Hatched means it has not started")).toBeVisible();
+    },
+  },
+  {
     name: "what-if",
     open: async (page) => {
       await page.getByRole("switch", { name: "What-if" }).click();

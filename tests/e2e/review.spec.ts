@@ -126,7 +126,7 @@ test("without a model the option is off and says why", async ({ page }) => {
   await openFreshSample(page);
   await page.getByRole("button", { name: "Open Sales agreement v1 to correct it" }).click();
 
-  await expect(page.getByRole("button", { name: "Read with a model" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Ask the reader agent" })).toBeDisabled();
   await expect(page.getByText(/No model is configured on this server/)).toBeVisible();
 });
 

@@ -182,7 +182,8 @@ test("the open case stays open when a newer one appears", async ({ page }) => {
   // A guest's workspace is private, so no other test can add to it or change its cases.
   const { url } = SERVERS.guest;
   await page.goto(url);
-  await page.getByRole("button", { name: "Load sample cargo" }).click();
+  await page.getByRole("button", { name: "Open the sample case" }).click();
+  await page.getByRole("button", { name: "Skip tour" }).click();
   const picker = page.getByLabel("Cargo case");
   await expect(exposure(page)).toBeVisible({ timeout: 30_000 });
   const opened = await picker.inputValue();

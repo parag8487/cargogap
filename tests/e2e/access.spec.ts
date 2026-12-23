@@ -18,8 +18,11 @@ test("token mode asks for a token, explains a wrong one, and names the reviewer"
 
   await page.getByLabel("Access token").fill("e2e-token");
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("heading", { name: "No cargo cases yet" })).toBeVisible();
-  await page.getByRole("main").getByRole("button", { name: "Load sample cargo" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Who pays when an oil tanker waits?" }),
+  ).toBeVisible();
+  await page.getByRole("main").getByRole("button", { name: "Open the sample case" }).click();
+  await page.getByRole("button", { name: "Skip tour" }).click();
   await expect(exposure(page)).toHaveText("USD25,000.00", FIRST_LOAD);
   await expect(page.getByRole("img", { name: /^Page 1/ })).toBeVisible();
 
@@ -56,7 +59,8 @@ test("guest mode gives every browser its own complete workspace", async ({ brows
   const page = await first.newPage();
   await page.goto(SERVERS.guest.url);
   await expect(page.getByText("Only this browser can open your cases.")).toContainText("7 days");
-  await page.getByRole("button", { name: "Load sample cargo" }).click();
+  await page.getByRole("button", { name: "Open the sample case" }).click();
+  await page.getByRole("button", { name: "Skip tour" }).click();
   await expect(exposure(page)).toHaveText("USD25,000.00", FIRST_LOAD);
   await expect(page.getByRole("img", { name: /^Page 1/ })).toBeVisible();
 
@@ -71,7 +75,9 @@ test("guest mode gives every browser its own complete workspace", async ({ brows
   await stranger.goto(page.url());
   await expect(stranger.getByText("This case does not exist")).toBeVisible();
   await stranger.goto(SERVERS.guest.url);
-  await expect(stranger.getByRole("heading", { name: "No cargo cases yet" })).toBeVisible();
+  await expect(
+    stranger.getByRole("heading", { name: "Who pays when an oil tanker waits?" }),
+  ).toBeVisible();
 
   await page.goto(SERVERS.guest.url);
   await expect(exposure(page)).toHaveText("USD25,000.00");

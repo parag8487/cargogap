@@ -18,7 +18,7 @@ export async function openFreshSample(page: Page): Promise<void> {
 export function figure(page: Page, label: string): Locator {
   return page
     .getByRole("region", { name: "Case overview" })
-    .locator("div", { has: page.getByText(label, { exact: true }) })
+    .locator("div", { has: page.locator("dt", { hasText: label }) })
     .last()
     .getByRole("definition");
 }

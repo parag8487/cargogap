@@ -19,7 +19,7 @@ test("the sample shows the golden figures and keeps them after a reload", async 
   await expect(figure(page, "Charter demurrage owed")).toHaveText("USD145,000.00");
   await expect(figure(page, "Recoverable under the sale")).toHaveText("USD120,000.00");
   await expect(exposure(page)).toHaveText("USD25,000.00");
-  await expect(page.getByText("Sale clock starts 30 h later")).toBeVisible();
+  await expect(page.getByText("Sale clock starts 30 h later", { exact: true })).toBeVisible();
 
   await page.reload();
   await expect(exposure(page)).toHaveText("USD25,000.00");
