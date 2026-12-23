@@ -118,7 +118,7 @@ test("ambiguous dates are refused field by field", async ({ page }) => {
   await importEvents(page, "alternates/sof-ambiguous-dates.csv");
 
   const alert = page.getByRole("dialog").getByRole("alert");
-  await expect(alert).toContainText("nor tendered");
+  await expect(alert).toContainText("NOR tendered");
   await expect(alert).toContainText("must be an ISO 8601 date and time with a UTC offset");
 });
 

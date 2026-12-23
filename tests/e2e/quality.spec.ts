@@ -15,6 +15,12 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
       await expect(page.getByText("This scenario cannot be calculated")).toBeVisible();
     },
   },
+  {
+    name: "clock table",
+    open: async (page) => {
+      await page.getByRole("button", { name: "Show as table" }).click();
+    },
+  },
   { name: "records", open: openRecords },
   {
     name: "decision",
@@ -163,3 +169,24 @@ test("the cited paragraph stays in view when a phone is turned", async ({ page }
 
   await expect.poll(offCentre).toBeLessThan(5);
 });
+
+for (const width of [1440, 320]) {
+  test(`long unbroken names fit ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const word = "Haldencrestmeridian".repeat(4);
+    const response = await page.request.post("/api/cases", {
+      data: {
+        label: `${word} ${width}`.slice(-80),
+        cargo_ref: word.slice(0, 40),
+        vessel: word,
+        discharge_port: word,
+        commodity: word,
+      },
+    });
+    const { id } = (await response.json()) as { id: string };
+    await page.goto(`/?case=${id}`);
+    await expect(page.getByRole("heading", { name: "When each clock runs" })).toBeVisible();
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  });
+}
