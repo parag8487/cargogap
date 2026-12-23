@@ -8,3 +8,6 @@ export const SERVERS = {
   readOnly: server(8013, "read-only"),
   guest: server(8014, "guest"),
 };
+
+/** The front page as GitHub Pages serves it. */
+export const FRONT = "http://127.0.0.1:8015/cargogap/";

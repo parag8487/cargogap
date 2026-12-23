@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-import { SERVERS } from "./servers";
+import { FRONT, SERVERS } from "./servers";
 
 export default defineConfig({
   testDir: ".",
@@ -19,10 +19,18 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
   ],
-  webServer: Object.values(SERVERS).map(({ url, port, mode }) => ({
-    command: `uv run --project ../../backend python server.py ${port} ${mode}`,
-    url: `${url}/api/health`,
-    timeout: 90_000,
-    reuseExistingServer: false,
-  })),
+  webServer: [
+    ...Object.values(SERVERS).map(({ url, port, mode }) => ({
+      command: `uv run --project ../../backend python server.py ${port} ${mode}`,
+      url: `${url}/api/health`,
+      timeout: 90_000,
+      reuseExistingServer: false,
+    })),
+    {
+      command: "npm run preview:front --prefix ../../frontend",
+      url: FRONT,
+      timeout: 30_000,
+      reuseExistingServer: false,
+    },
+  ],
 });
