@@ -3,7 +3,7 @@ import { useState, type SubmitEvent } from "react";
 
 import { ApiError } from "../../api/client";
 import { useReviewTerms } from "../../api/queries";
-import type { CaseDetail, DocumentDetail, Role, Snapshot, Span, TermField } from "../../api/schema";
+import type { CaseDetail, DocumentDetail, Snapshot, Span, TermField } from "../../api/schema";
 import { termFieldSchema } from "../../api/schema";
 import { Button } from "../../components/Button";
 import { SelectField, TextAreaField, TextField } from "../../components/fields";
@@ -11,25 +11,7 @@ import { ErrorNotice } from "../../components/Notice";
 import { APPLICABILITY_LABELS, FIELD_LABELS, START_RULE_LABELS } from "../../lib/labels";
 import type { Picking } from "./DocumentReview";
 import { FlagList } from "./FlagList";
-
-type Draft = Partial<Record<TermField, string>>;
-
-const COMMERCIAL: TermField[] = [
-  "currency",
-  "daily_rate",
-  "allowed_hours",
-  "start_rule",
-  "nor_delay_hours",
-  "late_nor_delay_hours",
-];
-
-function fieldsFor(role: Role, values: Draft): TermField[] {
-  const scope: TermField[] = ["applicability", "cargo_ref", "discharge_port"];
-  if (role === "purchase" && values.applicability !== "applicable") return scope;
-  return [...scope, ...COMMERCIAL].filter(
-    (field) => field !== "late_nor_delay_hours" || values.start_rule === "idd_conditional",
-  );
-}
+import { visibleFields, type Draft } from "./term-fields";
 
 function valuesOf(snapshot: Snapshot | null): Draft {
   const draft: Draft = {};
@@ -65,8 +47,8 @@ export function TermsForm({ detail, document, readOnly, onShow, onPick }: TermsF
   const [rationale, setRationale] = useState("");
   const [dismissals, setDismissals] = useState<Record<string, string>>({});
 
-  const fields = fieldsFor(document.role, values);
   const starting = valuesOf(source);
+  const fields = visibleFields(document.role, values, starting);
   const stated = fields.filter((field) => values[field]?.trim());
   const byHand = stated.filter((field) => values[field]?.trim() !== starting[field]);
   const uncited = stated.filter((field) => !citations[field]);
