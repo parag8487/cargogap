@@ -69,6 +69,8 @@ The sample cargo charges USD 20,000 a day on both sides. T is the moment the ves
 | A date can be read as day first or month first, or a time says only "LT" for local time | The file is refused and the entries are named | [test_review](../backend/tests/integration/test_review.py), [review](../tests/e2e/review.spec.ts) |
 | A time has no offset, or the date does not exist, such as 30 February | Refused | [test_timestamps](../backend/tests/unit/test_timestamps.py) |
 | A time has an offset such as +04:00 | Converted to UTC. The original text is kept beside it | [test_timestamps](../backend/tests/unit/test_timestamps.py), [test_review](../backend/tests/integration/test_review.py) |
+| A reviewer changes the time zone of the times on the form | Every event stays at the same moment and only the shown times change. Offsets such as +05:30 are offered | [EventForms.test](../frontend/src/features/events/EventForms.test.tsx) |
+| An event was recorded to the second, and only other events are corrected | Its seconds are kept | [EventForms.test](../frontend/src/features/events/EventForms.test.tsx) |
 | The year is outside 2000 to 2100 | Refused as a typing mistake | [test_timestamps](../backend/tests/unit/test_timestamps.py) |
 | A statement of facts lists an event twice or mixes two cargoes | Refused, and the entries are named | [test_awkward_input](../backend/tests/integration/test_awkward_input.py) |
 | It was exported with old Macintosh line endings | Read normally | [test_awkward_input](../backend/tests/integration/test_awkward_input.py) |
@@ -98,7 +100,8 @@ The sample cargo charges USD 20,000 a day on both sides. T is the moment the ves
 | Situation | What the application does | Test |
 |---|---|---|
 | Two approvals of the same document arrive at the same moment | One succeeds and the other is told that the case changed | [test_review](../backend/tests/integration/test_review.py) |
-| Someone calculates from a page that is out of date | Refused with a request to reload | [test_review](../backend/tests/integration/test_review.py) |
+| Someone calculates from a page that is out of date | Refused, with a request to check the change first | [test_review](../backend/tests/integration/test_review.py) |
+| Someone else changes the case while a reviewer is filling in a form | The form says so before anything is saved, and keeps what was typed. This covers terms, versions, events and decisions | [DocumentReview.test](../frontend/src/features/agreements/DocumentReview.test.tsx), [EventForms.test](../frontend/src/features/events/EventForms.test.tsx), [robustness](../tests/e2e/robustness.spec.ts) |
 | A calculation is sent again, or nothing has changed | The existing result is returned and no copy is made | [test_review](../backend/tests/integration/test_review.py) |
 | An old request is sent again after the inputs have changed | It returns its own earlier result | [test_review](../backend/tests/integration/test_review.py) |
 | A decision was made while the case was blocked, and then the missing input arrives | The case is reopened | [test_review](../backend/tests/integration/test_review.py) |
@@ -153,8 +156,16 @@ These tests replace the model with a scripted one, so that it can be made to fai
 | What-if is turned on while the server is still answering | The confirmed figure stays, without a flash of "No figure" | [robustness](../tests/e2e/robustness.spec.ts) |
 | A link points to a case that does not exist or makes no sense | The page explains this and offers a way back | [robustness](../tests/e2e/robustness.spec.ts) |
 | A reviewer leaves a document with unsaved terms | The terms are still there on return | [robustness](../tests/e2e/robustness.spec.ts) |
+| A new proposal would replace terms that the reviewer typed | The reviewer is asked first | [DocumentReview.test](../frontend/src/features/agreements/DocumentReview.test.tsx), [review](../tests/e2e/review.spec.ts) |
+| A proposed value does not appear in the paragraph cited for it | A warning stands under that field until the value or the citation is changed | [DocumentReview.test](../frontend/src/features/agreements/DocumentReview.test.tsx) |
+| A reviewer looks at the evidence in the middle of writing a decision | The half-written decision is still there | [robustness](../tests/e2e/robustness.spec.ts) |
 | A newer case appears while someone is working | The open case stays open | [robustness](../tests/e2e/robustness.spec.ts) |
 | Terms have not been reviewed yet | The comparison says so. It never says that they agree | [comparison.test](../frontend/src/features/agreements/comparison.test.ts) |
+| Two accepted versions of one agreement compete | The comparison names the conflict. It does not say that nothing was reviewed | [ComparisonMatrix.test](../frontend/src/features/agreements/ComparisonMatrix.test.tsx) |
+| A result was calculated from older inputs | The note beside the figures says that it is out of date | [CaseBand.test](../frontend/src/features/cases/CaseBand.test.tsx) |
+| A refresh in the background fails | The page stays as it was | [robustness](../tests/e2e/robustness.spec.ts) |
+| The server is still waking up and its proxy answers with an error | The page asks again, and then shows an error with a retry button | [robustness](../tests/e2e/robustness.spec.ts), [App.test](../frontend/src/App.test.tsx) |
+| A chosen file changes on disk before it is uploaded | The page asks for the file again | [robustness](../tests/e2e/robustness.spec.ts), [UploadDialog.test](../frontend/src/features/agreements/UploadDialog.test.tsx) |
 | A download fails | The page says that it failed | [robustness](../tests/e2e/robustness.spec.ts) |
 | An access token is wrong or contains characters that cannot be sent | The same clear refusal in both cases | [access](../tests/e2e/access.spec.ts), [robustness](../tests/e2e/robustness.spec.ts) |
 | Part of the page crashes | An error page with a reload button replaces it | [ErrorBoundary.test](../frontend/src/components/ErrorBoundary.test.tsx) |
@@ -164,7 +175,7 @@ These tests replace the model with a scripted one, so that it can be made to fai
 
 | Situation | What was checked | Test |
 |---|---|---|
-| Seven screens, at 1440 and 390 pixels wide | The axe scanner finds no violations of its WCAG A and AA rules, and the browser console stays quiet | [quality](../tests/e2e/quality.spec.ts) |
+| Seven screens, at 1440, 390 and 320 pixels wide | The axe scanner finds no violations of its WCAG A and AA rules, and the browser console stays quiet | [quality](../tests/e2e/quality.spec.ts) |
 | The same screens at 320, 390 and 768 pixels | Nothing is cut off and the page does not scroll sideways | [quality](../tests/e2e/quality.spec.ts) |
 | Very long names without a space | They fit at 320 and 1440 pixels | [quality](../tests/e2e/quality.spec.ts) |
 | Working by keyboard | Tabs respond to arrow keys. A dialog takes the focus and gives it back when it closes | [quality](../tests/e2e/quality.spec.ts), [robustness](../tests/e2e/robustness.spec.ts) |
@@ -181,10 +192,7 @@ These tests replace the model with a scripted one, so that it can be made to fai
 
 **The agreed discharge window** decides whether the notice was on time, so it can decide the whole gap. It is entered with the port events. The application does not compare it with the window written in the sale agreement, so a reviewer has to.
 
-**In the code, but without a test of its own:**
-
-- What the interface shows when another reviewer changed the case first, or when the server cannot be reached.
-- The memory and processor limits on the PDF process, which apply on Linux only.
+**In the code, but without a test of its own:** the memory and processor limits on the PDF process, which apply on Linux only.
 
 **Not tested at all:**
 
