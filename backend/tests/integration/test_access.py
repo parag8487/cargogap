@@ -38,8 +38,8 @@ def test_token_mode_refuses_unknown_callers(
 
 
 def test_a_token_may_contain_equals_signs() -> None:
-    assert parse_tokens("c2VjcmV0dG9rZW4==Reviewer A@desk-a") == [
-        ("c2VjcmV0dG9rZW4=", Actor("Reviewer A", "desk-a"))
+    assert parse_tokens("example-token==Reviewer A@desk-a") == [
+        ("example-token=", Actor("Reviewer A", "desk-a"))
     ]
 
 
