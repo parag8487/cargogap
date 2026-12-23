@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { ApiError } from "../api/client";
 import { cx } from "../lib/cx";
+import { fieldLabel } from "../lib/labels";
 
 type Tone = "info" | "warn" | "bad";
 
@@ -47,7 +48,7 @@ export function ErrorNotice({ error, action }: { error: Error | null; action?: R
         <ul className="mt-0.5 text-ink-2">
           {fields.map((problem) => (
             <li key={`${problem.field}-${problem.message}`}>
-              {problem.field.replaceAll("_", " ")}: {problem.message}
+              {fieldLabel(problem.field)}: {problem.message}
             </li>
           ))}
         </ul>

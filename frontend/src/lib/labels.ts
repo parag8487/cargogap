@@ -68,3 +68,10 @@ export const REVIEW_LABELS: Record<ReviewStatus, string> = {
   referred_contracts: "Referred to contracts",
   referred_claims: "Referred to claims",
 };
+
+const ALL_FIELDS: Record<string, string> = { ...FIELD_LABELS, ...EVENT_LABELS };
+
+/** A field named by the server, in the words the interface uses for it. */
+export function fieldLabel(field: string): string {
+  return ALL_FIELDS[field] ?? field.replaceAll("_", " ");
+}

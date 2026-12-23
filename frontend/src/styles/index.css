@@ -59,6 +59,7 @@
     line-height: var(--text-base--line-height);
     font-variant-numeric: tabular-nums;
     overflow-x: clip;
+    overflow-wrap: break-word;
   }
 
   button:not(:disabled),

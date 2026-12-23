@@ -36,11 +36,11 @@ export function TimelineTable({ trace }: { trace: Trace }) {
 
   return (
     <div className="relative overflow-x-auto">
-      <table className="w-full min-w-xl text-sm">
+      <table className="w-full text-sm sm:min-w-xl">
         <caption className="sr-only">How each amount is calculated</caption>
         <thead>
           <tr className="border-b border-line-strong text-left">
-            <th scope="col" className="w-44 py-1.5 pr-3 font-medium text-ink-2">
+            <th scope="col" className="w-44 py-1.5 max-sm:w-24 pr-3 font-medium text-ink-2">
               Step
             </th>
             {legs.map((leg) => (
