@@ -20,6 +20,7 @@ from sqlalchemy import (
     Identity,
     Index,
     Integer,
+    LargeBinary,
     MetaData,
     Numeric,
     String,
@@ -166,7 +167,14 @@ class DocumentVersion(Base):
             ["agreement_id", "case_id"], ["agreements.id", "agreements.case_id"], ondelete="CASCADE"
         ),
         UniqueConstraint("id", "case_id"),
-        UniqueConstraint("case_id", "sha256"),
+        # A rejected file may be filed again, for example under another base agreement.
+        Index(
+            "uq_document_versions_live_file",
+            "case_id",
+            "sha256",
+            unique=True,
+            postgresql_where=text("status <> 'rejected'"),
+        ),
         UniqueConstraint("agreement_id", "kind", "version_no"),
         CheckConstraint("(kind = 'amendment') = (amends_id IS NOT NULL)", name="amendment_target"),
         Index("ix_document_versions_operative", "agreement_id", "status"),
@@ -487,4 +495,14 @@ class AuditEvent(Base):
     reason: Mapped[str | None] = mapped_column(Text)
     document_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("document_versions.id"))
     assessment_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("assessment_runs.id"))
+    created_at: Mapped[datetime] = _now()
+
+
+class StoredFile(Base):
+    """An uploaded PDF, when documents are kept in the database instead of on disk."""
+
+    __tablename__ = "stored_files"
+
+    key: Mapped[str] = mapped_column(String(120), primary_key=True)
+    data: Mapped[bytes] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = _now()

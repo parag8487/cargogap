@@ -6,7 +6,7 @@ import json
 import logging
 from datetime import UTC, datetime
 
-_EXTRA = ("method", "path", "status", "elapsed_ms", "error_code", "request_id")
+_EXTRA = ("method", "path", "status", "elapsed_ms", "error_code", "request_id", "deleted")
 
 
 class JsonFormatter(logging.Formatter):

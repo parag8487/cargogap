@@ -208,7 +208,9 @@ def decide(
         reason=request.rationale,
         assessment_id=request.assessment_id,
     )
-    commit_change(session, case, actor, "A review decision was recorded")
+    # A decision changes no input, so it neither retires a result nor reopens the case.
+    case.revision += 1
+    session.commit()
     return decision
 
 

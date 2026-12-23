@@ -377,3 +377,56 @@ def test_editing_one_approved_term_keeps_the_provenance_of_the_others(sample: Ca
     assert evidence["allowed_hours"]["origin"] == "manual"
     assert evidence["allowed_hours"]["corrected"] is True
     assert evidence["daily_rate"]["origin"] == "sample"
+
+
+def test_an_amendment_can_be_filed_again_after_its_base_was_replaced(sample: CaseClient) -> None:
+    path = "golden/sale-amendment-accepted.pdf"
+    amendment = sample.upload("sale", path, kind="amendment").json()
+    sample.extract(amendment["id"])
+    sample.approve_candidate(amendment["id"])
+    assert sample.review_version(amendment, "accept").status_code == 200
+    base = next(d for d in sample.documents("sale") if d["kind"] == "agreement")
+    other = sample.upload("sale", "alternates/sale-lower-rate.pdf").json()
+    sample.extract(other["id"])
+    sample.approve_candidate(other["id"])
+    sample.review_version(other, "accept", supersedes_id=base["id"])
+
+    assert "amendment_without_base" in sample.blockers()
+    assert sample.upload("sale", path, kind="amendment").status_code == 409
+
+    assert sample.review_version(amendment, "reject").status_code == 200
+    assert "amendment_without_base" not in sample.blockers()
+    again = sample.upload("sale", path, kind="amendment")
+    assert again.status_code == 201, again.text
+    assert again.json()["amends_id"] == other["id"]
+    assert sample.review_version(amendment, "accept").status_code == 409
+
+
+def test_a_key_used_again_after_a_change_still_returns_its_own_run(sample: CaseClient) -> None:
+    body = {"expected_revision": sample.revision}
+    headers = {"Idempotency-Key": "retry-2"}
+    sample.use_events("alternates/sof-start-t12.csv")
+    body["expected_revision"] = sample.revision
+    first = sample.http.post(f"{sample.url}/calculate", json=body, headers=headers).json()
+    sample.use_events("alternates/sof-start-t4.csv")
+
+    late = sample.http.post(f"{sample.url}/calculate", json=body, headers=headers).json()
+
+    assert late["assessment"]["id"] == first["assessment"]["id"]
+    assert late["assessment"]["uncovered_exposure"] == "5000.00"
+
+
+def test_a_decision_made_while_blocked_is_reopened_by_the_next_change(sample: CaseClient) -> None:
+    sample.use_events("alternates/sof-missing-disconnection.csv")
+    decision = {
+        "expected_revision": sample.revision,
+        "assessment_id": None,
+        "disposition": "clarification_requested",
+        "rationale": "When were the hoses disconnected?",
+    }
+    assert sample.http.post(f"{sample.url}/decisions", json=decision).status_code == 201
+    assert sample.detail()["review_status"] == "clarification_requested"
+
+    sample.use_events("alternates/sof-start-t12.csv")
+
+    assert sample.detail()["review_status"] == "open"

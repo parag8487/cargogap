@@ -17,9 +17,8 @@ from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
 from sqlalchemy import create_engine, make_url, text  # noqa: E402
 
-from app.config import AuthMode, Settings  # noqa: E402
+from app.config import AuthMode, Settings, StorageMode  # noqa: E402
 from app.integrations.pdf import PdfLimits  # noqa: E402
-from app.integrations.storage import DocumentStore  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.services.actor import LOCAL_WORKSPACE, Actor  # noqa: E402
 from app.services.sample import load_sample  # noqa: E402
@@ -56,7 +55,8 @@ def main(port: int, mode: str) -> None:
             llm_model=None,
             llm_api_key=None,
             read_only=mode == "read-only",
-            auth_mode=AuthMode.TOKEN if mode == "token" else AuthMode.LOCAL,
+            auth_mode={"token": AuthMode.TOKEN, "guest": AuthMode.GUEST}.get(mode, AuthMode.LOCAL),
+            storage=StorageMode.DATABASE if mode == "guest" else StorageMode.DISK,
             access_tokens="e2e-token=Dana Reviewer@desk",
         )
         app = create_app(settings)
@@ -65,7 +65,7 @@ def main(port: int, mode: str) -> None:
             with app.state.session_factory() as session:
                 load_sample(
                     session,
-                    DocumentStore(settings.data_dir),
+                    app.state.store,
                     PdfLimits(settings.max_pdf_pages, settings.pdf_timeout_seconds),
                     settings.max_upload_bytes,
                     Actor(settings.reviewer_name, LOCAL_WORKSPACE),

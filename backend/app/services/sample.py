@@ -82,13 +82,32 @@ def load_sample(
     The services commit after every step. Here those commits become savepoints of one transaction,
     so nobody sees a half-built sample and a failure leaves nothing behind.
     """
+    saved: list[str] = []
+    try:
+        return _seed(session, store, limits, max_bytes, actor, fixtures / "golden", saved)
+    except BaseException:
+        # Documents are stored outside the transaction, so they do not disappear with it.
+        for key in saved:
+            store.discard(key)
+        raise
+
+
+def _seed(
+    session: Session,
+    store: DocumentStore,
+    limits: PdfLimits,
+    max_bytes: int,
+    actor: Actor,
+    golden: Path,
+    saved: list[str],
+) -> Case:
     with (
         session.connection().engine.begin() as connection,
         Session(
             connection, join_transaction_mode="create_savepoint", expire_on_commit=False
         ) as steps,
     ):
-        case_id = _build(steps, store, limits, max_bytes, actor, fixtures / "golden")
+        case_id = _build(steps, store, limits, max_bytes, actor, golden, saved)
     return session.get_one(Case, case_id)
 
 
@@ -99,6 +118,7 @@ def _build(
     max_bytes: int,
     actor: Actor,
     golden: Path,
+    saved: list[str],
 ) -> uuid.UUID:
     manifest = _Manifest.model_validate_json((golden / "reviewed-terms.json").read_bytes())
     seeder = Actor(_REVIEWER, actor.workspace)
@@ -121,6 +141,7 @@ def _build(
     for entry in manifest.documents:
         upload = Upload(entry.role, entry.kind, entry.file, (golden / entry.file).read_bytes())
         document = ingest(session, store, limits, max_bytes, seeder, case.id, upload)
+        saved.append(document.storage_key)
         if entry.terms is not None and entry.accepted is not None:
             _approve(session, seeder, case, document, entry.terms)
             review = VersionReview(

@@ -140,3 +140,5 @@ def test_a_sample_that_fails_halfway_leaves_nothing_behind(
 
     assert client.post("/api/samples/golden").status_code == 409
     assert client.get("/api/cases").json() == []
+    data_dir = client.app.state.settings.data_dir  # type: ignore[attr-defined]
+    assert list(data_dir.rglob("*.pdf")) == []

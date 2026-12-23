@@ -8,12 +8,13 @@ from typing import Annotated
 from fastapi import Depends, Header, Request
 from sqlalchemy.orm import Session
 
-from app.config import Settings
+from app.config import AuthMode, Settings
 from app.errors import ForbiddenError
 from app.integrations.pdf import PdfLimits
 from app.integrations.storage import DocumentStore
 from app.services.actor import Actor, authenticate
 from app.services.extraction import LiveReader
+from app.services.guests import COOKIE, check_case_room, check_storage, guest
 
 
 def _settings(request: Request) -> Settings:
@@ -46,7 +47,11 @@ def _limits(settings: SettingsDep) -> PdfLimits:
     return PdfLimits(settings.max_pdf_pages, settings.pdf_timeout_seconds)
 
 
-def _actor(settings: SettingsDep, authorization: Annotated[str | None, Header()] = None) -> Actor:
+def _actor(
+    request: Request, settings: SettingsDep, authorization: Annotated[str | None, Header()] = None
+) -> Actor:
+    if settings.auth_mode is AuthMode.GUEST:
+        return guest(request.cookies.get(COOKIE))
     return authenticate(settings, authorization)
 
 
@@ -63,3 +68,15 @@ def _writer(settings: SettingsDep, actor: ActorDep) -> Actor:
 
 LimitsDep = Annotated[PdfLimits, Depends(_limits)]
 WriterDep = Annotated[Actor, Depends(_writer)]
+
+
+def room_for_a_case(settings: SettingsDep, session: SessionDep, actor: ActorDep) -> None:
+    if settings.auth_mode is AuthMode.GUEST:
+        check_case_room(session, actor, settings)
+
+
+def room_for_a_document(
+    request: Request, settings: SettingsDep, session: SessionDep, actor: ActorDep
+) -> None:
+    if settings.auth_mode is AuthMode.GUEST:
+        check_storage(session, actor, settings, int(request.headers.get("content-length", 0)))

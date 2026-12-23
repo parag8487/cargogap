@@ -9,19 +9,23 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.background import BackgroundTask
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.routes import router
 from app.config import AuthMode, Settings, get_settings
 from app.errors import AppError, FieldProblem
-from app.integrations.storage import DocumentStore, StorageError
+from app.integrations.storage import DocumentStore, StorageError, open_store
 from app.logs import configure_logging
 from app.persistence.session import SessionFactory, build_engine, build_session_factory
 from app.services.actor import parse_tokens
 from app.services.extraction import LiveReader
+from app.services.guests import COOKIE, is_secret, new_secret, purge_guests
+from app.services.restart import settle
 
 logger = logging.getLogger("cargogap.http")
 
@@ -38,6 +42,7 @@ _SECURITY_HEADERS = {
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 #: Room for the multipart fields that travel with a file.
 _FORM_OVERHEAD_BYTES = 64 * 1024
+_GUEST_COOKIE_SECONDS = 90 * 24 * 60 * 60
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -45,10 +50,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging()
     if settings.auth_mode is AuthMode.TOKEN:
         parse_tokens(settings.access_tokens.get_secret_value())
-    engine = build_engine(settings.database_url)
+    engine = build_engine(settings.database_url, pool=settings.database_pool)
+    sessions = build_session_factory(engine)
+    store = open_store(settings, engine)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        await run_in_threadpool(_settle, sessions)
+        if settings.auth_mode is AuthMode.GUEST:
+            await run_in_threadpool(_purge, sessions, store, settings)
         yield
         engine.dispose()
 
@@ -62,8 +72,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
-    app.state.session_factory = build_session_factory(engine)
-    app.state.store = DocumentStore(settings.data_dir)
+    app.state.session_factory = sessions
+    app.state.store = store
     app.state.live_reader = _live_reader(settings, app.state.session_factory)
 
     app.middleware("http")(_guard_and_log)
@@ -104,12 +114,34 @@ def _serve_frontend(app: FastAPI, settings: Settings) -> None:
     app.mount("/assets", StaticFiles(directory=settings.frontend_dir / "assets"), name="assets")
 
     @app.get("/", include_in_schema=False)
-    def interface() -> FileResponse:
-        return FileResponse(index, headers={"Cache-Control": "no-cache"})
+    def interface(request: Request) -> FileResponse:
+        page = FileResponse(index, headers={"Cache-Control": "no-cache"})
+        if settings.auth_mode is AuthMode.GUEST and not is_secret(request.cookies.get(COOKIE)):
+            https = "https" in (request.url.scheme, request.headers.get("x-forwarded-proto"))
+            page.set_cookie(
+                COOKIE, new_secret(), max_age=_GUEST_COOKIE_SECONDS, httponly=True, secure=https
+            )
+            # New visitors are the reason the database grows, so they also trigger the cleaning.
+            page.background = BackgroundTask(
+                _purge, app.state.session_factory, app.state.store, settings
+            )
+        return page
 
     @app.get("/favicon.svg", include_in_schema=False)
     def favicon() -> FileResponse:
         return FileResponse(settings.frontend_dir / "favicon.svg")
+
+
+def _settle(sessions: SessionFactory) -> None:
+    with sessions() as session:
+        settle(session)
+
+
+def _purge(sessions: SessionFactory, store: DocumentStore, settings: Settings) -> None:
+    with sessions() as session:
+        deleted = purge_guests(session, store, settings.guest_days)
+    if deleted:
+        logger.info("guest cases deleted", extra={"deleted": deleted})
 
 
 async def _guard_and_log(

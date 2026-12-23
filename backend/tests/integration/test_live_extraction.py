@@ -12,6 +12,7 @@ import pytest
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart, ToolCallPart, ToolReturnPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
+from sqlalchemy import text
 
 from app.extraction.agent import AgentLimits, AgentReader
 
@@ -245,3 +246,110 @@ def test_an_unexpected_failure_does_not_leave_the_run_open(sample: CaseClient) -
 
     run = sample.documents("sale")[0]["last_run"]
     assert (run["status"], run["error_code"]) == ("failed", "internal_error")
+
+
+def test_descriptions_count_against_the_hourly_limit_even_when_they_fail(
+    sample: CaseClient,
+) -> None:
+    sample.http.app.state.settings.llm_runs_per_hour = 2  # type: ignore[attr-defined]
+    use_model(sample, failing(ModelHTTPError(500, "simulated")))
+
+    statuses = [sample.http.post(f"{sample.url}/explain", json={}).status_code for _ in range(3)]
+
+    assert statuses == [502, 502, 429]
+
+
+def test_the_model_limit_can_be_shared_by_every_workspace(sample: CaseClient) -> None:
+    sample.http.app.state.settings.llm_total_runs_per_hour = 1  # type: ignore[attr-defined]
+    use_model(sample, failing(ModelHTTPError(500, "simulated")))
+
+    assert sample.http.post(f"{sample.url}/explain", json={}).status_code == 502
+    refused = sample.http.post(f"{sample.url}/explain", json={})
+
+    assert refused.status_code == 429
+    assert "Try again later" in refused.json()["error"]["message"]
+
+
+def test_no_transaction_stays_open_while_the_model_answers(sample: CaseClient) -> None:
+    sessions = sample.http.app.state.session_factory  # type: ignore[attr-defined]
+    waiting: list[int] = []
+
+    def respond(_: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+        with sessions() as other:
+            waiting.append(
+                other.scalar(
+                    text(
+                        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                        "AND state LIKE 'idle in transaction%'"
+                    )
+                )
+            )
+        return ModelResponse([ToolCallPart(info.output_tools[0].name, {})])
+
+    use_model(sample, respond)
+
+    assert sample.extract(sale_id(sample), "model").status_code == 201
+    assert waiting == [0]
+
+
+def test_a_new_concern_on_a_cleared_paragraph_blocks_again(sample: CaseClient) -> None:
+    document_id = sale_id(sample)
+
+    def concern(description: str) -> Callable[[list[Any]], dict[str, Any]]:
+        return lambda _: {"issues": [{"kind": "ambiguity", "description": description}]}
+
+    def open_flags() -> list[str]:
+        flags = sample.http.get(f"{sample.url}/documents/{document_id}").json()["flags"]
+        return [flag["message"] for flag in flags if flag["state"] == "open"]
+
+    use_model(sample, read_then_answer(document_id, concern("The window is not defined.")))
+    assert sample.extract(document_id, "model").status_code == 201
+    assert open_flags() == ["The window is not defined."]
+    flag = sample.http.get(f"{sample.url}/documents/{document_id}").json()["flags"][0]["id"]
+    dismissed = [{"flag_id": flag, "reason": "Defined in clause 2."}]
+    sample.extract(document_id)
+    cleared = sample.approve_candidate(document_id, dismissed_flags=dismissed)
+    assert cleared.status_code == 200, cleared.text
+
+    assert sample.extract(document_id, "model").status_code == 201
+    assert open_flags() == []
+    use_model(sample, read_then_answer(document_id, concern("The rate appears twice.")))
+    assert sample.extract(document_id, "model").status_code == 201
+    assert open_flags() == ["The rate appears twice."]
+
+
+def test_a_reading_that_cannot_be_stored_is_marked_as_failed(
+    sample: CaseClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(*_: object) -> None:
+        raise RuntimeError("storing went wrong")
+
+    monkeypatch.setattr("app.services.extraction._store_candidate", fail)
+
+    with pytest.raises(RuntimeError):
+        sample.extract(sale_id(sample))
+
+    run = sample.documents("sale")[0]["last_run"]
+    assert (run["status"], run["error_code"]) == ("failed", "internal_error")
+
+
+@pytest.mark.parametrize(
+    "sentence",
+    ["The gap is 26000 USD.", "The gap is EUR 25,000.00.", "The gap is 26 thousand dollars."],
+)
+def test_amounts_are_checked_however_they_are_written(sample: CaseClient, sentence: str) -> None:
+    use_model(sample, narrate(sentence))
+
+    assert explain(sample).status_code == 502
+
+
+def test_a_long_reference_from_a_model_is_refused_as_an_answer(sample: CaseClient) -> None:
+    document_id = sale_id(sample)
+
+    def answer(paragraphs: list[Any]) -> dict[str, Any]:
+        return {"cargo_ref": cite(paragraphs, "Sales agreement", "X" * 60)}
+
+    use_model(sample, read_then_answer(document_id, answer))
+
+    assert sample.extract(document_id, "model").status_code == 502
+    assert sample.documents("sale")[0]["last_run"]["status"] == "failed"

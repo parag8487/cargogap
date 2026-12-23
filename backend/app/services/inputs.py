@@ -170,6 +170,10 @@ def commit_change(session: Session, case: Case, actor: Actor, description: str) 
     """Finish a change to a case: bump its revision and retire a result it no longer supports."""
     case.revision += 1
     run = current_run(session, case)
+    if run is None and case.review_status is not ReviewStatus.OPEN:
+        # The decision was made while the case was blocked, and what blocked it may be gone.
+        case.review_status = ReviewStatus.OPEN
+        record(session, case, actor, "case_reopened", "The case was reopened", reason=description)
     if run is not None:
         inputs = load_inputs(session, case)
         if not run_matches(session, run, inputs) or inputs.assess().blockers:

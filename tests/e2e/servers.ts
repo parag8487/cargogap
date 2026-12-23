@@ -6,4 +6,5 @@ export const SERVERS = {
   local: server(8011, "local"),
   token: server(8012, "token"),
   readOnly: server(8013, "read-only"),
+  guest: server(8014, "guest"),
 };

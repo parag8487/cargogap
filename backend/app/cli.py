@@ -7,7 +7,7 @@ import sys
 
 from app.config import get_settings
 from app.integrations.pdf import PdfLimits
-from app.integrations.storage import DocumentStore
+from app.integrations.storage import open_store
 from app.persistence.session import build_engine, build_session_factory
 from app.services.actor import LOCAL_WORKSPACE, Actor
 from app.services.sample import find_sample, load_sample
@@ -21,7 +21,7 @@ def main(arguments: list[str] | None = None) -> int:
     options = parser.parse_args(arguments)
 
     settings = get_settings()
-    engine = build_engine(settings.database_url)
+    engine = build_engine(settings.database_url, pool=settings.database_pool)
     actor = Actor(settings.reviewer_name, options.workspace)
     with build_session_factory(engine)() as session:
         case = find_sample(session, actor)
@@ -29,7 +29,7 @@ def main(arguments: list[str] | None = None) -> int:
         if case is None:
             case = load_sample(
                 session,
-                DocumentStore(settings.data_dir),
+                open_store(settings, engine),
                 PdfLimits(settings.max_pdf_pages, settings.pdf_timeout_seconds),
                 settings.max_upload_bytes,
                 actor,

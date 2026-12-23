@@ -189,3 +189,19 @@ def test_alternative_files_give_their_expected_gap(
     case.use_events(events)
 
     assert case.calculate()["assessment"]["uncovered_exposure"] == gap
+
+
+@pytest.mark.parametrize("damage", ["missing", "altered"])
+def test_a_stored_document_that_changed_is_never_served(sample: CaseClient, damage: str) -> None:
+    document = sample.documents("sale")[0]["id"]
+    folder = sample.http.app.state.settings.data_dir  # type: ignore[attr-defined]
+    stored = folder / sample.id / f"{document}.pdf"
+    if damage == "missing":
+        stored.unlink()
+    else:
+        stored.write_bytes(stored.read_bytes() + b" ")
+
+    for path in ("file", "pages/1"):
+        response = sample.http.get(f"{sample.url}/documents/{document}/{path}")
+        assert response.status_code == 500
+        assert response.json()["error"]["code"] == "document_unavailable"

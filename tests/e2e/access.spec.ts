@@ -1,8 +1,8 @@
-/** The two ways to run CargoGap where other people can reach it. */
+/** The ways to run CargoGap where other people can reach it. */
 
 import { expect, test } from "@playwright/test";
 
-import { exposure } from "./app";
+import { exposure, fixture, openRecords } from "./app";
 import { SERVERS } from "./servers";
 
 test("token mode asks for a token, explains a wrong one, and names the reviewer", async ({
@@ -46,4 +46,31 @@ test("read-only mode allows scenarios and switches every change off", async ({ p
   }
   await page.getByRole("tab", { name: "Decision" }).click();
   await expect(page.getByText("This sample is read-only.")).toBeVisible();
+});
+
+test("guest mode gives every browser its own complete workspace", async ({ browser }) => {
+  const [first, second] = await Promise.all([browser.newContext(), browser.newContext()]);
+  const page = await first.newPage();
+  await page.goto(SERVERS.guest.url);
+  await expect(page.getByText("Only this browser can open your cases.")).toContainText("7 days");
+  await page.getByRole("button", { name: "Load sample cargo" }).click();
+  await expect(exposure(page)).toHaveText("USD25,000.00");
+  await expect(page.getByRole("img", { name: /^Page 1/ })).toBeVisible();
+
+  await openRecords(page);
+  await page.getByRole("region", { name: "Sale", exact: true }).getByText("Add amendment").click();
+  await expect(page.getByText("Do not upload a real contract")).toBeVisible();
+  await page.getByLabel("PDF file").setInputFiles(fixture("golden/sale-amendment-accepted.pdf"));
+  await page.getByRole("dialog").getByRole("button", { name: "Upload" }).click();
+  await expect(page.getByRole("img", { name: /^Page 1/ })).toBeVisible();
+
+  const stranger = await second.newPage();
+  await stranger.goto(page.url());
+  await expect(stranger.getByText("This case does not exist")).toBeVisible();
+  await stranger.goto(SERVERS.guest.url);
+  await expect(stranger.getByRole("heading", { name: "No cargo cases yet" })).toBeVisible();
+
+  await page.goto(SERVERS.guest.url);
+  await expect(exposure(page)).toHaveText("USD25,000.00");
+  await Promise.all([first.close(), second.close()]);
 });

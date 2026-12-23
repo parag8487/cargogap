@@ -134,6 +134,8 @@ def review_version(
     label = document_label(document.agreement.role, document.kind, document.version_no)
 
     if review.decision == "accept":
+        if document.status is DocumentStatus.REJECTED:
+            _refuse_duplicate(session, case, document.sha256)
         _check_acceptance(session, document, review)
         document.status = DocumentStatus.ACCEPTED
         document.acceptance_span_id = review.acceptance_span_id
@@ -199,7 +201,9 @@ def _agreement(session: Session, case: Case, role: Role) -> Agreement:
 
 def _refuse_duplicate(session: Session, case: Case, sha256: str) -> None:
     query = select(DocumentVersion).where(
-        DocumentVersion.case_id == case.id, DocumentVersion.sha256 == sha256
+        DocumentVersion.case_id == case.id,
+        DocumentVersion.sha256 == sha256,
+        DocumentVersion.status != DocumentStatus.REJECTED,
     )
     existing = session.scalar(query)
     if existing is not None:

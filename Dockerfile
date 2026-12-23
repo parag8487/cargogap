@@ -27,5 +27,5 @@ COPY --from=interface /build/dist /srv/cargogap/frontend/dist
 USER cargogap
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=40s --retries=5 \
-    CMD ["python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
+    CMD ["python", "-c", "import os, urllib.request as r; r.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", 8000)}/api/health', timeout=2)"]
 ENTRYPOINT ["sh", "./docker-entrypoint.sh"]

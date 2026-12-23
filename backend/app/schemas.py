@@ -449,6 +449,8 @@ class Capabilities(View):
     live_extraction: bool
     model_name: str | None
     max_upload_bytes: int
+    #: In guest mode, how many days work is kept after its last change.
+    guest_days: int | None
 
 
 class Health(View):

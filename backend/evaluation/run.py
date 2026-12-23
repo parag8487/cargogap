@@ -60,7 +60,7 @@ def model_reader(settings: Settings) -> Reader:
     # Imported here so that the pattern run needs neither a provider SDK nor a database.
     from app.extraction.agent import AgentLimits, AgentReader
     from app.extraction.models import model_factory
-    from app.integrations.storage import DocumentStore
+    from app.integrations.storage import open_store
     from app.persistence.session import build_engine, build_session_factory
     from app.schemas import CaseCreate
     from app.services import cases, documents
@@ -69,13 +69,14 @@ def model_reader(settings: Settings) -> Reader:
     build_model = model_factory(settings)
     if build_model is None or settings.llm_model is None:
         sys.exit("NOT RUN: set CARGOGAP_LLM_PROVIDER, CARGOGAP_LLM_MODEL and CARGOGAP_LLM_API_KEY.")
-    sessions = build_session_factory(build_engine(settings.database_url))
+    engine = build_engine(settings.database_url)
+    sessions = build_session_factory(engine)
     limits = AgentLimits(
         settings.llm_timeout_seconds, settings.llm_max_requests, settings.llm_max_total_tokens
     )
     live = AgentReader(build_model, settings.llm_model, sessions, limits)
     actor = Actor("Evaluation", "evaluation")
-    store = DocumentStore(settings.data_dir)
+    store = open_store(settings, engine)
     pdf_limits = PdfLimits(settings.max_pdf_pages, settings.pdf_timeout_seconds)
 
     def read(case: Case, data: bytes, paragraphs: list[Paragraph]) -> Outcome:

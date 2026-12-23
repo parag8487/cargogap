@@ -5,9 +5,10 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, File, Form, Header, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, Response, UploadFile, status
 from sqlalchemy import text
 
+from app.config import AuthMode, Settings
 from app.domain.laytime import RULE_VERSION
 from app.domain.terms import Role
 from app.domain.versions import VersionKind
@@ -59,6 +60,8 @@ from .deps import (
     SettingsDep,
     StoreDep,
     WriterDep,
+    room_for_a_case,
+    room_for_a_document,
 )
 
 router = APIRouter(prefix="/api")
@@ -75,6 +78,10 @@ SYSTEM = "System"
 _IMMUTABLE = {"Cache-Control": "private, max-age=86400, immutable"}
 
 
+def _budget(settings: Settings) -> extraction.ModelBudget:
+    return extraction.ModelBudget(settings.llm_runs_per_hour, settings.llm_total_runs_per_hour)
+
+
 @router.get("/health", tags=[SYSTEM])
 def health(session: SessionDep) -> Health:
     session.execute(text("SELECT 1"))
@@ -89,10 +96,16 @@ def capabilities(settings: SettingsDep, actor: ActorDep) -> Capabilities:
         live_extraction=settings.llm_configured,
         model_name=settings.llm_model if settings.llm_configured else None,
         max_upload_bytes=settings.max_upload_bytes,
+        guest_days=settings.guest_days if settings.auth_mode is AuthMode.GUEST else None,
     )
 
 
-@router.post("/samples/golden", status_code=status.HTTP_201_CREATED, tags=[CASES])
+@router.post(
+    "/samples/golden",
+    status_code=status.HTTP_201_CREATED,
+    tags=[CASES],
+    dependencies=[Depends(room_for_a_case)],
+)
 def load_golden_sample(
     session: SessionDep,
     store: StoreDep,
@@ -113,7 +126,12 @@ def load_golden_sample(
     return CaseSummary.model_validate(case)
 
 
-@router.post("/cases", status_code=status.HTTP_201_CREATED, tags=[CASES])
+@router.post(
+    "/cases",
+    status_code=status.HTTP_201_CREATED,
+    tags=[CASES],
+    dependencies=[Depends(room_for_a_case)],
+)
 def create_case(session: SessionDep, actor: WriterDep, request: CaseCreate) -> CaseSummary:
     case = cases.create_case(session, actor, request)
     session.commit()
@@ -130,7 +148,12 @@ def get_case(session: SessionDep, actor: ActorDep, case_id: uuid.UUID) -> CaseDe
     return views.case_detail(session, cases.get_case(session, actor, case_id))
 
 
-@router.post("/cases/{case_id}/documents", status_code=status.HTTP_201_CREATED, tags=[DOCUMENTS])
+@router.post(
+    "/cases/{case_id}/documents",
+    status_code=status.HTTP_201_CREATED,
+    tags=[DOCUMENTS],
+    dependencies=[Depends(room_for_a_document)],
+)
 def upload_document(
     session: SessionDep,
     store: StoreDep,
@@ -214,7 +237,7 @@ def extract_terms(
     case_id: uuid.UUID,
     request: ExtractRequest,
 ) -> ExtractionRunView:
-    run = extraction.extract(session, actor, case_id, request, live, settings.llm_runs_per_hour)
+    run = extraction.extract(session, actor, case_id, request, live, _budget(settings))
     return ExtractionRunView.model_validate(run)
 
 
@@ -312,10 +335,14 @@ def simulate(
 
 @router.post("/cases/{case_id}/explain", tags=[RESULTS])
 def explain_result(
-    session: SessionDep, live: LiveReaderDep, actor: WriterDep, case_id: uuid.UUID
+    session: SessionDep,
+    settings: SettingsDep,
+    live: LiveReaderDep,
+    actor: WriterDep,
+    case_id: uuid.UUID,
 ) -> NarrativeView:
     """Have the configured model describe the current result in prose."""
-    return extraction.explain_result(session, actor, case_id, live)
+    return extraction.explain_result(session, actor, case_id, live, _budget(settings))
 
 
 @router.get("/cases/{case_id}/assessment", tags=[RESULTS])
