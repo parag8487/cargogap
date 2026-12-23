@@ -17,11 +17,15 @@ RUN pip install --no-cache-dir uv==0.12.3 \
     && install -d -o cargogap /data
 WORKDIR /srv/cargogap/backend
 COPY backend/pyproject.toml backend/uv.lock ./
-RUN uv sync --locked --no-dev --no-cache
+# The base image ships without compiled modules, and the app may not write them. Without this step
+# every start, and every PDF worker, compiles all the libraries again.
+RUN uv sync --locked --no-dev --no-cache \
+    && python -m compileall -q -j 0 --invalidation-mode unchecked-hash /usr/local/lib/python3.13 .venv
 COPY backend/alembic.ini ./
 COPY backend/alembic ./alembic
 COPY backend/app ./app
 COPY backend/docker-entrypoint.sh ./
+RUN python -m compileall -q --invalidation-mode unchecked-hash app alembic
 COPY fixtures/golden /srv/cargogap/fixtures/golden
 COPY --from=interface /build/dist /srv/cargogap/frontend/dist
 USER cargogap
