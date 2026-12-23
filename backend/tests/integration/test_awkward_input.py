@@ -5,7 +5,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from .client import CaseClient
+from .client import FIXTURES, CaseClient
 
 NEW_CASE = {
     "label": "Awkward",
@@ -48,6 +48,20 @@ def test_a_reason_may_have_lines_but_no_control_characters(sample: CaseClient) -
         ("sof.csv", HEADINGS + "CG-001,Port Meridian,nor_tendered,2030-01-10T00:00Z,a\x00b\n"),
         ("sof.csv", HEADINGS + "CG-001,Port Meridian,nor_tendered,9999-12-31T23:59-12:00,x\n"),
         ("sof.json", "[" * 20_000),
+        ("sof.json", '[{"cargo_ref": ' + "9" * 5000 + "}]"),
+        ("sof.csv", HEADINGS + '"' + "x" * 140_000 + '"'),
+        (
+            "sof.csv",
+            HEADINGS
+            + "CG-001,Port Meridian,nor_tendered,2030-01-10T00:00Z,x\n"
+            + "CG-001,Port Meridian,nor_tendered,2030-01-11T00:00Z,x\n",
+        ),
+        (
+            "sof.csv",
+            HEADINGS
+            + "CG-001,Port Meridian,nor_tendered,2030-01-10T00:00Z,x\n"
+            + "CG-002,Port Meridian,hoses_disconnected,2030-01-19T00:00Z,x\n",
+        ),
         ("sof.json", json.dumps({"events": 5})),
     ],
 )
@@ -92,3 +106,13 @@ def test_an_unexpected_failure_keeps_the_error_format(
     assert response.status_code == 500
     assert response.json()["error"]["code"] == "internal_error"
     assert "secret detail" not in response.text
+
+
+def test_a_statement_with_old_macintosh_line_endings_is_read(sample: CaseClient) -> None:
+    text = (FIXTURES / "golden/statement-of-facts.csv").read_text("utf-8").replace("\n", "\r")
+
+    response = sample.http.post(
+        f"{sample.url}/events/import", files={"file": ("sof.csv", text.encode())}
+    )
+
+    assert response.status_code == 201, response.text

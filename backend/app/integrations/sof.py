@@ -102,11 +102,16 @@ def _check(rows: list[_Row]) -> StatementOfFacts:
 
 
 def _csv_rows(text: str) -> list[dict[str, str]]:
-    return [{k: v or "" for k, v in row.items() if k} for row in csv.DictReader(io.StringIO(text))]
+    # newline=None also accepts the bare carriage returns of old spreadsheet exports.
+    lines = io.StringIO(text, newline=None)
+    try:
+        return [{k: v or "" for k, v in row.items() if k} for row in csv.DictReader(lines)]
+    except csv.Error:
+        raise invalid_fields("The file is not valid CSV.", ("file", "Check the export.")) from None
 
 
 def _json_rows(text: str) -> object:
     try:
         return json.loads(text)
-    except (json.JSONDecodeError, RecursionError):
+    except (ValueError, RecursionError):
         raise invalid_fields("The file is not valid JSON.", ("file", "Check the export.")) from None
