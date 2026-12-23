@@ -86,12 +86,20 @@ _RULES: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ),
 )
 
+#: A ship also has a draft: its depth in the water. Those uses say nothing about the document.
+_SHIP_DRAFT = _pattern(
+    r"\b(?:arrival|sailing|maximum|max\.?|summer|loaded|laden|permissible|water|vessel'?s|ship'?s"
+    r"|her) draft\b"
+    r"|\bdraft (?:restrict|limit|survey|mark|(?:of )?\d+(?:\.\d+)? ?(?:m|metres?|ft|feet)\b)"
+)
 _DRAFT = _pattern(
-    r"\bdraft\b|\bnot accepted\b|\bunaccepted\b|\bproposal has no effect\b|\bfor discussion\b"
+    r"\bdraft\b|\bstatus:? not accepted\b|\bunaccepted\b|\bproposal has no effect\b"
+    r"|\bfor discussion\b|\bnot (?:yet )?(?:been )?(?:accepted|signed|executed) by\b"
 )
 _ACCEPTED = _pattern(
-    r"\bstatus: accepted\b|\baccepted by both\b|\baccepted (?:for|by)\b|\bexecuted by\b"
-    r"|\bsigned (?:for|by)\b"
+    r"\bstatus: accepted\b"
+    r"|(?<!not )(?<!not yet )(?<!not been )(?<!not yet been )"
+    r"\b(?:accepted (?:for|by)|executed by|signed (?:for|by))\b"
 )
 
 
@@ -107,7 +115,7 @@ def screen(paragraphs: Sequence[str]) -> list[Finding]:
 
 def declared_status(paragraphs: Sequence[str]) -> DeclaredStatus:
     """Read the document's own status. Any draft wording outweighs acceptance wording."""
-    if any(_DRAFT.search(text) for text in paragraphs):
+    if any(_DRAFT.search(_SHIP_DRAFT.sub(" ", text)) for text in paragraphs):
         return DeclaredStatus.DRAFT
     if acceptance_paragraph(paragraphs) is not None:
         return DeclaredStatus.ACCEPTED
