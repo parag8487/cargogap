@@ -4,6 +4,7 @@ import { useLoadSample } from "../../api/queries";
 import type { Capabilities } from "../../api/schema";
 import { Button } from "../../components/Button";
 import { ErrorNotice } from "../../components/Notice";
+import { useTitle } from "../../lib/use-title";
 import { NewCaseDialog } from "./NewCaseDialog";
 
 interface StartScreenProps {
@@ -12,6 +13,7 @@ interface StartScreenProps {
 }
 
 export function StartScreen({ capabilities, onOpen }: StartScreenProps) {
+  useTitle();
   const loadSample = useLoadSample();
   const [creating, setCreating] = useState(false);
 

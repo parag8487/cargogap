@@ -49,7 +49,13 @@ interface Options {
 async function send(path: string, options: Options): Promise<Response> {
   const headers = new Headers(options.headers);
   const token = sessionStorage.getItem(TOKEN_KEY);
-  if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (token) {
+    // A header cannot carry other characters, so they cannot be part of a real token.
+    if (/[^\x20-\x7e]/.test(token)) {
+      throw new ApiError(401, "invalid_token", "The access token has unusable characters.");
+    }
+    headers.set("Authorization", `Bearer ${token}`);
+  }
   const init: RequestInit = { method: options.method ?? "GET", headers };
   if (options.signal) init.signal = options.signal;
   if (options.form) {

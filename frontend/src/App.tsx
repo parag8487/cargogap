@@ -4,13 +4,14 @@ import { ApiError, hasToken } from "./api/client";
 import { useCapabilities, useCase, useCases } from "./api/queries";
 import type { Capabilities, CaseSummary } from "./api/schema";
 import { Button } from "./components/Button";
-import { ErrorNotice } from "./components/Notice";
+import { ErrorNotice, Notice } from "./components/Notice";
 import { DocumentReview } from "./features/agreements/DocumentReview";
 import { AppHeader } from "./features/cases/AppHeader";
 import { StartScreen } from "./features/cases/StartScreen";
 import { TokenGate } from "./features/cases/TokenGate";
 import { Workspace } from "./features/cases/Workspace";
 import { WorkspaceSkeleton } from "./features/cases/WorkspaceSkeleton";
+import { useTitle } from "./lib/use-title";
 import { useUrlState } from "./lib/use-url-state";
 
 export function App() {
@@ -63,6 +64,15 @@ function CaseScreen({ caseId, capabilities }: { caseId: string; capabilities: Ca
   const [url, navigate] = useUrlState();
   const detail = useCase(caseId);
 
+  if (detail.error instanceof ApiError && detail.error.status === 404) {
+    return (
+      <MissingCase
+        onLeave={() => {
+          navigate({ caseId: null, documentId: null, view: "comparison" });
+        }}
+      />
+    );
+  }
   if (detail.error && !detail.data) {
     return (
       <main className="mx-auto w-full max-w-xl p-6">
@@ -99,5 +109,20 @@ function CaseScreen({ caseId, capabilities }: { caseId: string; capabilities: Ca
         navigate({ documentId });
       }}
     />
+  );
+}
+
+function MissingCase({ onLeave }: { onLeave: () => void }) {
+  useTitle();
+  return (
+    <main className="mx-auto w-full max-w-xl p-6">
+      <Notice
+        tone="warn"
+        title="This case does not exist"
+        action={<Button onClick={onLeave}>Go to the latest case</Button>}
+      >
+        <p className="text-ink-2">The link may be old, or for another workspace.</p>
+      </Notice>
+    </main>
   );
 }

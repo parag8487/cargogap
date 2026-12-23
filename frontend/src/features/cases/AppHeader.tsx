@@ -19,6 +19,7 @@ export function AppHeader({ capabilities, cases, caseId, onOpen }: AppHeaderProp
   const [creating, setCreating] = useState(false);
   const loadSample = useLoadSample();
   const current = cases.find((item) => item.id === caseId);
+  const hasSample = cases.some((item) => item.mode === "sample");
 
   return (
     <header className="bg-bar text-white">
@@ -37,6 +38,7 @@ export function AppHeader({ capabilities, cases, caseId, onOpen }: AppHeaderProp
               }}
               className="h-8 max-w-52 min-w-0 rounded-sm border border-bar-line bg-bar px-2 text-white hover:border-bar-ink focus-visible:outline-white"
             >
+              {!current && <option value={caseId ?? ""}>Choose a case</option>}
               {cases.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.label}
@@ -63,33 +65,33 @@ export function AppHeader({ capabilities, cases, caseId, onOpen }: AppHeaderProp
               Read-only sample. Scenarios work, changes do not.
             </p>
           ) : (
-            <>
-              <Button
-                tone="onBar"
-                busy={loadSample.isPending}
-                onClick={() => {
-                  loadSample.mutate(
-                    cases.some((item) => item.mode === "sample"),
-                    {
+            // Without a case, the start screen offers the same two actions with an explanation.
+            cases.length > 0 && (
+              <>
+                <Button
+                  tone="onBar"
+                  busy={loadSample.isPending}
+                  onClick={() => {
+                    loadSample.mutate(hasSample, {
                       onSuccess: (created) => {
                         onOpen(created.id);
                       },
-                    },
-                  );
-                }}
-              >
-                {cases.some((item) => item.mode === "sample") ? "New sample copy" : "Load sample"}
-              </Button>
-              <Button
-                tone="onBar"
-                icon={Plus}
-                onClick={() => {
-                  setCreating(true);
-                }}
-              >
-                New case
-              </Button>
-            </>
+                    });
+                  }}
+                >
+                  {hasSample ? "New sample copy" : "Load sample"}
+                </Button>
+                <Button
+                  tone="onBar"
+                  icon={Plus}
+                  onClick={() => {
+                    setCreating(true);
+                  }}
+                >
+                  New case
+                </Button>
+              </>
+            )
           )}
         </div>
       </div>
