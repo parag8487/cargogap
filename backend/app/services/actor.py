@@ -34,7 +34,8 @@ def parse_tokens(raw: str) -> list[tuple[str, Actor]]:
     """Read the configured reviewers. Raises ``ValueError`` when an entry is incomplete."""
     entries = []
     for entry in filter(None, (part.strip() for part in raw.split(";"))):
-        token, _, identity = entry.partition("=")
+        # Split at the last "=", because generated tokens often end in one.
+        token, _, identity = entry.rpartition("=")
         name, _, workspace = identity.partition("@")
         if not (token.strip() and name.strip() and workspace.strip()):
             raise ValueError("CARGOGAP_ACCESS_TOKENS entries must look like token=name@workspace")

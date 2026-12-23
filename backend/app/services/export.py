@@ -55,7 +55,8 @@ def statement_csv(case: Case, run: AssessmentRun) -> str:
     ]
     buffer = io.StringIO()
     csv.writer(buffer, lineterminator="\r\n").writerows(rows)
-    return buffer.getvalue()
+    # The byte-order mark tells Excel that the file is UTF-8, so accented names stay intact.
+    return "\ufeff" + buffer.getvalue()
 
 
 def safe_cell(text: str) -> str:

@@ -10,6 +10,7 @@ from sqlalchemy import Engine
 
 from app.config import AuthMode, Settings
 from app.main import create_app
+from app.services.actor import Actor, parse_tokens
 
 from .client import CaseClient
 from .conftest import TEST_DATABASE, Seed, recreate, settings_for
@@ -34,6 +35,12 @@ def test_token_mode_refuses_unknown_callers(
     token_client: TestClient, headers: dict[str, str]
 ) -> None:
     assert token_client.get("/api/cases", headers=headers).status_code == 401
+
+
+def test_a_token_may_contain_equals_signs() -> None:
+    assert parse_tokens("c2VjcmV0dG9rZW4==Reviewer A@desk-a") == [
+        ("c2VjcmV0dG9rZW4=", Actor("Reviewer A", "desk-a"))
+    ]
 
 
 def test_each_workspace_sees_only_its_own_cases(token_client: TestClient) -> None:
