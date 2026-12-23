@@ -27,8 +27,9 @@ export function App() {
     return <TokenGate refused={hasToken()} onToken={() => void client.resetQueries()} />;
   }
 
-  const failure = capabilities.error ?? cases.error;
-  if (failure) {
+  if (!capabilities.data || !cases.data) {
+    const failure = capabilities.error ?? cases.error;
+    if (!failure) return <WorkspaceSkeleton />;
     return (
       <main className="mx-auto max-w-xl p-6">
         <ErrorNotice
@@ -38,7 +39,6 @@ export function App() {
       </main>
     );
   }
-  if (!capabilities.data || !cases.data) return <WorkspaceSkeleton />;
   return <Shell capabilities={capabilities.data} cases={cases.data} />;
 }
 

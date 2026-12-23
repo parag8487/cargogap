@@ -6,7 +6,9 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import { request, requestBlob } from "./client";
+import { useState } from "react";
+
+import { ApiError, readFile, request, requestBlob } from "./client";
 import {
   auditSchema,
   calculationSchema,
@@ -115,16 +117,51 @@ export function useScenario(
 function useCaseMutation<Input, Output>(
   caseId: string,
   run: (input: Input) => Promise<Output>,
+  { savesChange = true } = {},
 ): UseMutationResult<Output, Error, Input> {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: run,
+    mutationFn: async (input: Input) => {
+      const before = client.getQueryData<CaseDetail>(["case", caseId])?.revision;
+      const output = await run(input);
+      if (savesChange && before !== undefined) {
+        // Each saved change raises the revision by one. If somebody else's came first, theirs has
+        // this number and ours the next, which is not listed, so forms still notice.
+        client.setQueryData<number[]>(["own", caseId], (own = []) => [...own, before + 1]);
+      }
+      return output;
+    },
     onSettled: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: ["case", caseId] }),
         client.invalidateQueries({ queryKey: ["cases"] }),
       ]),
   });
+}
+
+/**
+ * The revision a form was opened with. Saving with the latest one instead would silently overwrite
+ * a change made since then. A 409 tells the person about it, so the next attempt uses the newest
+ * revision. Changes made on this page are no surprise, so they are stepped over.
+ */
+export function useOpenedRevision(detail: CaseDetail, openedWith = detail.revision) {
+  const client = useQueryClient();
+  const [opened, setOpened] = useState(openedWith);
+  return {
+    opened,
+    expected: () => {
+      const own = client.getQueryData<number[]>(["own", detail.id]) ?? [];
+      let revision = opened;
+      while (own.includes(revision + 1)) revision += 1;
+      return revision;
+    },
+    /** For a mutation's onError, which runs once the case has been fetched again. */
+    onError: (error: Error) => {
+      if (!(error instanceof ApiError) || error.status !== 409) return;
+      const latest = client.getQueryData<CaseDetail>(["case", detail.id]);
+      if (latest) setOpened(latest.revision);
+    },
+  };
 }
 
 export function useLoadSample() {
@@ -154,11 +191,11 @@ export function useCreateCase() {
 }
 
 export function useUpload(caseId: string) {
-  return useCaseMutation(caseId, (input: { role: Role; kind: DocumentKind; file: File }) => {
+  return useCaseMutation(caseId, async (input: { role: Role; kind: DocumentKind; file: File }) => {
     const form = new FormData();
     form.set("role", input.role);
     form.set("kind", input.kind);
-    form.set("file", input.file);
+    form.set("file", await readFile(input.file));
     return request(`/cases/${caseId}/documents`, documentDetailSchema, { method: "POST", form });
   });
 }
@@ -219,9 +256,9 @@ export interface Attestations {
 }
 
 export function useImportEvents(caseId: string) {
-  return useCaseMutation(caseId, (file: File) => {
+  return useCaseMutation(caseId, async (file: File) => {
     const form = new FormData();
-    form.set("file", file);
+    form.set("file", await readFile(file));
     return request(`/cases/${caseId}/events/import`, eventSetSchema, { method: "POST", form });
   });
 }
@@ -261,20 +298,34 @@ export function useCalculate(caseId: string) {
   );
 }
 
+/** Where a decision that is typed but not recorded is kept. */
+export const decisionDraftKey = (caseId: string) => ["draft", caseId, "decision"];
+
 export function useDecide(caseId: string) {
+  const client = useQueryClient();
   return useCaseMutation(
     caseId,
-    (input: {
+    async (input: {
       expected_revision: number;
       assessment_id: string | null;
       disposition: string;
       rationale: string;
-    }) => request(`/cases/${caseId}/decisions`, decisionSchema, { method: "POST", json: input }),
+    }) => {
+      const decision = await request(`/cases/${caseId}/decisions`, decisionSchema, {
+        method: "POST",
+        json: input,
+      });
+      // Here and not in the form, which may be closed before the answer arrives.
+      client.removeQueries({ queryKey: decisionDraftKey(caseId) });
+      return decision;
+    },
   );
 }
 
 export function useExplain(caseId: string) {
-  return useCaseMutation(caseId, () =>
-    request(`/cases/${caseId}/explain`, narrativeSchema, { method: "POST", json: {} }),
+  return useCaseMutation(
+    caseId,
+    () => request(`/cases/${caseId}/explain`, narrativeSchema, { method: "POST", json: {} }),
+    { savesChange: false },
   );
 }

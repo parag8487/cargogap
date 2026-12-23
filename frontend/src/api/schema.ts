@@ -328,6 +328,8 @@ export const capabilitiesSchema = z.object({
   live_extraction: z.boolean(),
   model_name: z.string().nullable(),
   max_upload_bytes: z.number().int(),
+  /** In guest mode, how many days work is kept after its last change. */
+  guest_days: z.number().int().nullable(),
 });
 
 export type Role = z.infer<typeof roleSchema>;

@@ -38,6 +38,26 @@ export function hasToken(): boolean {
   return sessionStorage.getItem(TOKEN_KEY) !== null;
 }
 
+/**
+ * A copy of a chosen file as it is now. A browser refuses to read a file that was changed on disk
+ * after it was chosen, and sending it would fail as if the server could not be reached.
+ */
+export async function readFile(file: File): Promise<File> {
+  try {
+    return new File([await file.arrayBuffer()], file.name, { type: file.type });
+  } catch {
+    throw new ApiError(
+      0,
+      "unreadable_file",
+      "This file changed or cannot be read. Choose it again.",
+    );
+  }
+}
+
+export function isUnreadableFile(error: Error): boolean {
+  return error instanceof ApiError && error.code === "unreadable_file";
+}
+
 interface Options {
   method?: "GET" | "POST";
   json?: unknown;
