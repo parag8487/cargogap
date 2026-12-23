@@ -78,9 +78,9 @@ def test_the_example_environment_file_is_a_working_configuration() -> None:
 def test_a_hosting_platforms_database_address_is_accepted(scheme: str) -> None:
     settings = Settings(
         _env_file=None,  # type: ignore[call-arg]
-        database_url=f"{scheme}://user:pass@db.internal:5432/app?sslmode=require",
+        database_url=f"{scheme}://app@db.internal:5432/app?sslmode=require",
     )
 
     assert settings.database_url == (
-        "postgresql+psycopg://user:pass@db.internal:5432/app?sslmode=require"
+        "postgresql+psycopg://app@db.internal:5432/app?sslmode=require"
     )

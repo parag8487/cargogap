@@ -112,19 +112,19 @@ def test_a_read_only_server_refuses_readings_and_descriptions(
 def test_logs_hold_neither_tokens_nor_document_text(
     settings: Settings, caplog: pytest.LogCaptureFixture
 ) -> None:
-    secret = "a-very-secret-token"
+    token = "example-token"
     app = create_app(
         settings.model_copy(
             update={
                 "auth_mode": AuthMode.TOKEN,
-                "access_tokens": type(settings.access_tokens)(f"{secret}=Reviewer@desk"),
+                "access_tokens": type(settings.access_tokens)(f"{token}=Reviewer@desk"),
             }
         )
     )
     logger = logging.getLogger("cargogap")
     logger.addHandler(caplog.handler)
     try:
-        with TestClient(app, headers={"Authorization": f"Bearer {secret}"}) as http:
+        with TestClient(app, headers={"Authorization": f"Bearer {token}"}) as http:
             case = CaseClient(http, http.post("/api/samples/golden").json()["id"])
             case.extract(case.documents("sale")[0]["id"])
     finally:
@@ -132,5 +132,5 @@ def test_logs_hold_neither_tokens_nor_document_text(
 
     logged = " ".join(str(record.__dict__) for record in caplog.records)
     assert "/api/samples/golden" in logged
-    assert secret not in logged
+    assert token not in logged
     assert "indicative discharge" not in logged

@@ -1,8 +1,7 @@
 # Local, single-host setup. Every port is bound to loopback on purpose: the default
 # "local" auth mode has no login. See README before exposing this to a network.
 # Default ports stay below 49152: Windows reserves random blocks above it after a restart.
-# The passwords here are sample values for databases only this machine can reach, not secrets.
-# Set CARGOGAP_DB_PASSWORD in .env to use your own.
+# The databases have no password, because only this machine and the app container can reach them.
 name: cargogap
 
 services:
@@ -15,7 +14,7 @@ services:
       - path: .env
         required: false
     environment:
-      CARGOGAP_DATABASE_URL: postgresql+psycopg://cargogap:${CARGOGAP_DB_PASSWORD:-cargogap-local}@db:5432/cargogap
+      CARGOGAP_DATABASE_URL: postgresql+psycopg://cargogap@db:5432/cargogap
       CARGOGAP_DATA_DIR: /data
     ports:
       - "127.0.0.1:${CARGOGAP_PORT:-8000}:8000"
@@ -32,7 +31,7 @@ services:
     image: postgres:17
     environment:
       POSTGRES_USER: cargogap
-      POSTGRES_PASSWORD: ${CARGOGAP_DB_PASSWORD:-cargogap-local}
+      POSTGRES_HOST_AUTH_METHOD: trust
       POSTGRES_DB: cargogap
     ports:
       - "127.0.0.1:${CARGOGAP_DB_PORT:-15432}:5432"
@@ -52,7 +51,7 @@ services:
     command: ["-c", "fsync=off", "-c", "full_page_writes=off", "-c", "synchronous_commit=off"]
     environment:
       POSTGRES_USER: cargogap
-      POSTGRES_PASSWORD: cargogap-test
+      POSTGRES_HOST_AUTH_METHOD: trust
       POSTGRES_DB: cargogap
     ports:
       - "127.0.0.1:${CARGOGAP_TEST_DB_PORT:-15433}:5432"

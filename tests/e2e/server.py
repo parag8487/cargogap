@@ -26,7 +26,7 @@ from app.services.sample import load_sample  # noqa: E402
 SERVER = make_url(
     os.environ.get(
         "CARGOGAP_TEST_DATABASE_URL",
-        "postgresql+psycopg://cargogap:cargogap-test@127.0.0.1:15433/cargogap",
+        "postgresql+psycopg://cargogap@127.0.0.1:15433/cargogap",
     )
 )
 

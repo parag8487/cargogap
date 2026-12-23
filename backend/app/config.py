@@ -47,7 +47,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    database_url: str = "postgresql+psycopg://cargogap:cargogap-local@127.0.0.1:15432/cargogap"
+    database_url: str = "postgresql+psycopg://cargogap@127.0.0.1:15432/cargogap"
     #: Keep connections open between requests. Turn off where an idle server should sleep.
     database_pool: bool = True
     storage: StorageMode = StorageMode.DISK

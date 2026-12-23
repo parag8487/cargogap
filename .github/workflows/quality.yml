@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  CARGOGAP_TEST_DATABASE_URL: postgresql+psycopg://cargogap:cargogap-test@127.0.0.1:15433/cargogap
+  CARGOGAP_TEST_DATABASE_URL: postgresql+psycopg://cargogap@127.0.0.1:15433/cargogap
 
 jobs:
   backend:
