@@ -1,6 +1,8 @@
 # Local, single-host setup. Every port is bound to loopback on purpose: the default
 # "local" auth mode has no login. See README before exposing this to a network.
 # Default ports stay below 49152: Windows reserves random blocks above it after a restart.
+# The passwords here are sample values for databases only this machine can reach, not secrets.
+# Set CARGOGAP_DB_PASSWORD in .env to use your own.
 name: cargogap
 
 services:
