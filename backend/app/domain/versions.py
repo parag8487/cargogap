@@ -103,7 +103,8 @@ def resolve_agreement(role: Role, versions: Sequence[VersionTerms]) -> Agreement
     blockers = [
         *_document_blockers(role, operative),
         *_conflicts(role, amendments),
-        *_contradictory_start(role, operative),
+        *_contradictory_start(role, base, amendments),
+        *_orphaned(role, live, base),
     ]
 
     values: dict[str, object] = {}
@@ -181,34 +182,45 @@ def _conflicts(role: Role, amendments: Sequence[VersionTerms]) -> list[Blocker]:
     return blockers
 
 
-def _contradictory_start(role: Role, operative: Sequence[VersionTerms]) -> list[Blocker]:
+def _orphaned(role: Role, live: Sequence[VersionTerms], base: VersionTerms) -> list[Blocker]:
+    """An accepted amendment must never drop out quietly because its base was replaced."""
+    return [
+        Blocker(
+            "amendment_without_base",
+            f"{version.label} is accepted, but the version it amends is no longer in force.",
+            "Withdraw it. If the change still applies, upload it again for the version in force.",
+            role,
+        )
+        for version in live
+        if version.kind is VersionKind.AMENDMENT and version.amends_id != base.document_id
+    ]
+
+
+def _contradictory_start(
+    role: Role, base: VersionTerms, amendments: Sequence[VersionTerms]
+) -> list[Blocker]:
     """A separate delay for a late NOR means the start rule cannot be a fixed one.
 
-    An amendment may replace a conditional rule with a fixed one, which retires the old late
-    delay. So each late delay is checked against the rule in force where it is stated.
+    The base's late delay is retired when an amendment sets the rule. A late delay in an amendment
+    is not, whichever of the two was uploaded first.
     """
-    blockers = []
-    rule: StartRule | None = None
-    for version in operative:
-        if version.terms is None:
-            continue
-        rule = version.terms.start_rule or rule
-        if (
-            rule is StartRule.NOR_DELAY_OR_DISCHARGE
-            and version.terms.late_nor_delay_hours is not None
-        ):
-            blockers.append(
-                Blocker(
-                    "contradictory_start_terms",
-                    f"{version.label} has a separate delay for a late NOR, but its start rule "
-                    "is recorded as one fixed delay.",
-                    "Choose the start rule that depends on the discharge window, or clear the "
-                    "late delay if the document does not state one.",
-                    role,
-                    "start_rule",
-                )
-            )
-    return blockers
+    amended = {v.terms.start_rule for v in amendments if v.terms and v.terms.start_rule}
+    own_rule = base.terms.start_rule if base.terms else None
+    if StartRule.NOR_DELAY_OR_DISCHARGE not in (amended or {own_rule}):
+        return []
+    return [
+        Blocker(
+            "contradictory_start_terms",
+            f"{version.label} has a separate delay for a late NOR, but the start rule is recorded "
+            "as one fixed delay.",
+            "Choose the start rule that depends on the discharge window, or clear the late delay "
+            "if the document does not state one.",
+            role,
+            "start_rule",
+        )
+        for version in (amendments if amended else (base, *amendments))
+        if version.terms and version.terms.late_nor_delay_hours is not None
+    ]
 
 
 def _blocked(role: Role, blocker: Blocker) -> AgreementTerms:

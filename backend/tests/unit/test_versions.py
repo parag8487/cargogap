@@ -72,12 +72,14 @@ def test_two_accepted_base_versions_block_until_one_supersedes_the_other() -> No
     assert resolve(BASE, replacement).terms.daily_rate == Decimal("25000")
 
 
-def test_amendment_to_a_superseded_base_no_longer_applies() -> None:
+def test_an_accepted_amendment_to_a_replaced_base_blocks_instead_of_vanishing() -> None:
     replacement = version("sale-v2", sale_terms(), supersedes_id="sale-v1")
 
     resolved = resolve(BASE, amendment("a1", "6"), replacement)
 
     assert resolved.terms.late_nor_delay_hours == Decimal("36")
+    assert codes(resolved) == ["amendment_without_base"]
+    assert codes(resolve(BASE, amendment("a1", "6", accepted=False), replacement)) == []
 
 
 def test_missing_and_unreviewed_agreements_block() -> None:
@@ -131,3 +133,28 @@ def test_an_amendment_may_replace_a_conditional_rule_with_a_fixed_one() -> None:
     )
 
     assert codes(resolve(BASE, replacement)) == []
+
+
+def test_contradictory_amendments_block_in_either_upload_order() -> None:
+    late_delay = amendment("a1", "12")
+    fixed_rule = version(
+        "a2",
+        TermValues(start_rule=StartRule.NOR_DELAY_OR_DISCHARGE, nor_delay_hours=Decimal("6")),
+        kind=VersionKind.AMENDMENT,
+        amends_id="sale-v1",
+    )
+
+    assert codes(resolve(BASE, late_delay, fixed_rule)) == ["contradictory_start_terms"]
+    assert codes(resolve(BASE, fixed_rule, late_delay)) == ["contradictory_start_terms"]
+
+
+def test_an_amendment_can_repair_a_contradictory_base() -> None:
+    base = version("sale-v1", sale_terms(start_rule=StartRule.NOR_DELAY_OR_DISCHARGE))
+    repair = version(
+        "a1",
+        TermValues(start_rule=StartRule.IDD_CONDITIONAL),
+        kind=VersionKind.AMENDMENT,
+        amends_id="sale-v1",
+    )
+
+    assert codes(resolve(base, repair)) == []
