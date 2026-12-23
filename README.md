@@ -1,5 +1,7 @@
 # CargoGap
 
+[![quality](https://github.com/parag8487/cargogap/actions/workflows/quality.yml/badge.svg)](https://github.com/parag8487/cargogap/actions/workflows/quality.yml)
+
 CargoGap compares the discharge demurrage terms in one oil cargo's purchase agreement, charterparty and sale agreement. It shows how much charter demurrage the sale would not recover, which clause causes the difference, and what is still missing before anyone should rely on the figure.
 
 In the sample cargo both contracts charge USD 20,000 a day, but their clocks start at different times:
@@ -12,6 +14,8 @@ In the sample cargo both contracts charge USD 20,000 a day, but their clocks sta
 
 > Independent portfolio prototype. Every party, vessel, port and document is fictional. It is not affiliated with any company named in the sources, and it does not give legal advice. A modeled gap is not a loss, a claim or proof of recoverability.
 
+**Built with** Python 3.13, FastAPI, SQLAlchemy and PostgreSQL 17. React 19, TypeScript and Tailwind CSS. Pydantic AI with MCP tools. Docker and GitHub Actions.
+
 ## Run it
 
 You need Docker with Compose. From a clone of this repository:
@@ -23,6 +27,19 @@ docker compose up -d --build --wait
 Open <http://127.0.0.1:8000> and choose **Load sample cargo**, or run `docker compose exec app python -m app.cli seed`. Migrations run at start. Data stays in Docker volumes; `docker compose down -v` deletes it.
 
 Settings are optional. Copy `.env.example` to `.env` to change them.
+
+### Host it
+
+One container and one PostgreSQL database are enough. The container listens on `$PORT` and applies migrations when it starts. For a public demo, set:
+
+| Variable | Value |
+|---|---|
+| `CARGOGAP_DATABASE_URL` | the database address your host provides |
+| `CARGOGAP_ALLOWED_HOSTS` | your public host name, plus any name the host uses for health checks |
+| `CARGOGAP_AUTH_MODE` | `guest`: every browser gets a private workspace with limits |
+| `CARGOGAP_STORAGE` | `database`: uploaded documents survive restarts |
+
+Point the health check at `/api/health`. The four `CARGOGAP_LLM_*` variables are optional.
 
 ## 90-second demo
 
@@ -50,12 +67,25 @@ flowchart LR
 ```
 
 - **Rules calculate, people decide, models only propose.** No amount comes from a model. The engine uses integer seconds and `Decimal`, rounds each side half-up to the cent once, and subtracts the rounded amounts so the statement adds up.
-- **Every value cites a paragraph.** A proposed value whose quote is not on the cited page is dropped. A matching quote shows that the words exist, not that the reading is right, so a reviewer still approves it.
+- **Every contract term cites a paragraph.** A proposed value whose quote is not on the cited page is dropped. A matching quote shows that the words exist, not that the reading is right, so a reviewer still approves it.
 - **Only accepted versions count.** Upload order is irrelevant. Accepted versions that disagree block the calculation.
 - **Unclear means blocked, never zero.** Missing events, unreviewed or contradictory terms, unsupported clauses, wrong cargo or port, and early NOR all stop the calculation and say what would resolve it.
 - **Results are immutable.** A change marks the current result out of date. Recalculating adds a new one.
 
-The code is in `backend/app`: `domain` (framework-free rules), `services` (transactions), `extraction` (readers), `integrations` (PDF, storage, MCP), `persistence` and `api`. API docs are at `/api/docs`.
+### Where to look in the code
+
+| Question | Start here |
+|---|---|
+| How is an amount calculated, and what blocks it? | [`domain/laytime.py`](backend/app/domain/laytime.py) and its [tests](backend/tests/unit/test_laytime.py) |
+| Which version of a contract counts? | [`domain/versions.py`](backend/app/domain/versions.py) |
+| What if two people change a case at once? | [`services/cases.py`](backend/app/services/cases.py) and [`test_review.py`](backend/tests/integration/test_review.py) |
+| What can the language model do, and how is it checked? | [`extraction/agent.py`](backend/app/extraction/agent.py), [`candidates.py`](backend/app/extraction/candidates.py) and [`mcp_server.py`](backend/app/integrations/mcp_server.py) |
+| How are untrusted PDFs handled? | [`pdf_worker.py`](backend/app/integrations/pdf_worker.py), a separate process with limits |
+| How does the interface cope with mistakes and failures? | [`robustness.spec.ts`](tests/e2e/robustness.spec.ts) |
+
+`domain` has no framework code, `services` own the transactions, and `api` stays thin. The running app documents its API at `/api/docs`.
+
+For more: [architecture](docs/architecture.md), [design decisions and what they cost](docs/decisions.md), and [the edge cases that were tested](docs/edge-cases.md).
 
 ## Live extraction
 
@@ -67,33 +97,27 @@ Runs have time, request, token and hourly limits. If a run fails, the interface 
 
 ## Measured results
 
-`python -m evaluation.run` scores a reader on 24 labeled synthetic documents. Eight share the fixtures' wording (development). Sixteen are held out, with six layouts and different phrasing.
+`python -m evaluation.run` scores a reader on 24 labeled synthetic documents. Eight share the fixtures' wording. These are the sixteen held-out ones, with six layouts and different phrasing:
 
-| | Wording rules, development | Wording rules, held-out | Gemini 2.5 Flash, development | Gemini 2.5 Flash, held-out |
-|---|---:|---:|---:|---:|
-| Fields read exactly | 63/63 | 29/124 | 56/63 | **120/124** |
-| Fields read wrongly | 0 | 3 | 2 | 1 |
-| Values given for unstated fields | 0 | 1 | 0 | 2 |
-| Correct fields with the right citation | 63/63 | 29/29 | 53/56 | 109/120 |
-| Concerning documents let through | 0/3 | 0/7 | 0/3 | 0/7 |
-| Concerning documents explicitly flagged | 2/3 | 2/7 | 2/3 | 6/7 |
-| Sound documents held back | 0/5 | 8/9 | 2/5 | 3/9 |
-| Amounts correct, of sound documents cleared | 5/5 | 1/1 | 3/3 | 6/6 |
+| | Wording rules | Gemini 2.5 Flash | Gemini 3.5 Flash-Lite |
+|---|---:|---:|---:|
+| Fields read exactly | 29/124 | **120/124** | **121/124** |
+| Concerning documents let through | 0/7 | 0/7 | 0/7 |
+| Concerning documents explicitly flagged | 2/7 | 6/7 | 6/7 |
+| Sound documents held back | 8/9 | 3/9 | 5/9 |
+| Median time for one document | under 1 ms | 5.5 s | 6.1 s |
 
-The model run is from 23 December 2026 on the free tier: `gemini-2.5-flash`, 24 of 24 readings completed, median 5.5 s each, 143,414 tokens in all. Newer Gemini models were overloaded that day, so this one was chosen for availability, before any scores were seen.
+The models cope with wording they have never seen, but neither is dependable alone: both sometimes left out whether demurrage applies or chose the wrong start rule. That is why every value needs a citation and a reviewer.
 
-What the numbers mean:
-
-- The rules only know the wording they were written for. On new wording they stay safe mostly by reading too little.
-- The model copes with new wording, but it is not dependable alone. It often left out whether demurrage applies, and it sometimes chose the wrong start rule. That is why every value needs a citation and a reviewer.
-- Reviewing the first model run exposed two faults in this project. A fixed start rule beside a separate late delay was not blocked, and the benchmark compared a floored difference that could match by accident. Both were fixed before the run above. The prompt was not changed.
-- Results vary between runs, and 24 synthetic documents are a small sample. They do not predict accuracy on real contracts.
+The first model run also exposed two faults in this project, which were fixed before these runs. The sample is small and synthetic, and results vary between runs. [How the benchmark works, all measures and their limits](docs/evaluation.md).
 
 ## Limits
 
 - One full cargo, one discharge port, USD, continuous counted time, and one family of start rules.
 - Not modeled: exclusions, half-rate time, weather, pooled laytime, part cargo, force majeure, claim deadlines and scanned documents. Known wording for these is flagged. Unknown wording may not be, so a person must read each document.
-- The default mode has no login and listens only on your own machine. Before sharing it, use `CARGOGAP_AUTH_MODE=token` behind HTTPS, or `CARGOGAP_READ_ONLY=true`.
+- The default mode has no login and listens only on your own machine. To share it, use HTTPS with `CARGOGAP_AUTH_MODE=guest` for a public demo, `token` for named reviewers, or `CARGOGAP_READ_ONLY=true`.
+- Guest mode limits storage and model calls. It does not limit how often a visitor may ask the server to calculate or parse.
+- The agreed discharge window is entered with the port events. It is not compared with the window written in the sale agreement, so a reviewer has to check it.
 - No domain specialist has reviewed it yet.
 - PyMuPDF is licensed under AGPL-3.0. Consider that before distributing a derivative. This repository has no license of its own yet.
 
