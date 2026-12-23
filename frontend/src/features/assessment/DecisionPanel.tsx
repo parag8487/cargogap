@@ -55,7 +55,7 @@ export function DecisionPanel({ detail, capabilities, scenarioActive }: Decision
               ))}
             </div>
             <details className="mt-2 text-sm">
-              <summary className="w-fit text-ink-2">What this model leaves out</summary>
+              <summary className="w-fit text-ink-2">What the calculation leaves out</summary>
               <ul className="mt-1 list-disc space-y-1 pl-5 text-ink-2">
                 {current.trace.limitations.map((line) => (
                   <li key={line}>{line}</li>

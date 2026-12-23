@@ -266,7 +266,7 @@ def _applicability_blockers(role: Role, terms: TermValues) -> list[Blocker]:
             Blocker(
                 "purchase_recovery_unsupported",
                 "The purchase agreement also provides for discharge demurrage. Combining two "
-                "recovery legs is outside the supported model.",
+                "recovery legs is outside the supported rules.",
                 "Refer the purchase clause for contract review.",
                 role,
                 "applicability",
@@ -392,7 +392,7 @@ def _attestation_blockers(events: EventInputs) -> list[Blocker]:
     blockers.extend(
         Blocker(
             "assumption_unconfirmed",
-            f"Nobody has confirmed {text}, which this model requires.",
+            f"Nobody has confirmed {text}, which this calculation requires.",
             "Confirm it on the port events, or refer the case for manual calculation.",
             field=name,
         )
@@ -414,7 +414,7 @@ def _chronology_blockers(events: EventInputs, *, needs_idd: bool) -> list[Blocke
             Blocker(
                 "commencement_before_nor",
                 "Discharge is recorded as starting before NOR was tendered.",
-                "Check both timestamps. Discharge before NOR is outside the supported model.",
+                "Check both timestamps. Discharge before NOR is outside the supported rules.",
                 field=EventType.DISCHARGE_COMMENCED.value,
             )
         )
@@ -442,7 +442,7 @@ def _chronology_blockers(events: EventInputs, *, needs_idd: bool) -> list[Blocke
                 Blocker(
                     "early_nor_unsupported",
                     "NOR was tendered before the indicative discharge window opened. "
-                    "Early arrival is outside the supported model.",
+                    "Early arrival is outside the supported rules.",
                     "Refer the early-arrival terms for contract review.",
                     field=EventType.NOR_TENDERED.value,
                 )

@@ -144,7 +144,7 @@ function AttestationFields({ value, onChange }: AttestationFieldsProps) {
   return (
     <fieldset className="space-y-2">
       <legend className="mb-1 text-sm font-medium">
-        What you confirm. The model needs all of it.
+        What you confirm. The calculation needs all of it.
       </legend>
       <div className="max-w-xs">
         <SelectField
