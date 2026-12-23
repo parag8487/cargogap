@@ -44,6 +44,7 @@ export function Records({ detail, capabilities, onDocument }: RecordsProps) {
           caseId={detail.id}
           target={target}
           maxBytes={capabilities.max_upload_bytes}
+          isDemo={capabilities.guest_days !== null}
           onClose={() => {
             setTarget(null);
           }}

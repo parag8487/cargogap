@@ -1,11 +1,12 @@
 import { useState, type SubmitEvent } from "react";
 
+import { isUnreadableFile } from "../../api/client";
 import { useUpload } from "../../api/queries";
 import type { DocumentKind, Role } from "../../api/schema";
 import { Button } from "../../components/Button";
 import { Dialog } from "../../components/Dialog";
 import { FileField } from "../../components/FileField";
-import { ErrorNotice } from "../../components/Notice";
+import { ErrorNotice, Notice } from "../../components/Notice";
 import { formatBytes } from "../../lib/format";
 import { ROLE_LABELS } from "../../lib/labels";
 
@@ -18,11 +19,20 @@ interface UploadDialogProps {
   caseId: string;
   target: UploadTarget;
   maxBytes: number;
+  /** On a public demo, remind people not to upload real contracts. */
+  isDemo: boolean;
   onClose: () => void;
   onUploaded: (documentId: string) => void;
 }
 
-export function UploadDialog({ caseId, target, maxBytes, onClose, onUploaded }: UploadDialogProps) {
+export function UploadDialog({
+  caseId,
+  target,
+  maxBytes,
+  isDemo,
+  onClose,
+  onUploaded,
+}: UploadDialogProps) {
   const [file, setFile] = useState<File | null>(null);
   const upload = useUpload(caseId);
   const tooLarge = file !== null && file.size > maxBytes;
@@ -37,6 +47,9 @@ export function UploadDialog({ caseId, target, maxBytes, onClose, onUploaded }: 
         onSuccess: (document) => {
           onClose();
           onUploaded(document.id);
+        },
+        onError: (error) => {
+          if (isUnreadableFile(error)) setFile(null);
         },
       },
     );
@@ -59,6 +72,13 @@ export function UploadDialog({ caseId, target, maxBytes, onClose, onUploaded }: 
         <p className="text-sm text-ink-2">
           It is filed as not accepted. Next you check its terms and decide whether it is in force.
         </p>
+        {isDemo && (
+          <Notice tone="warn" title="Do not upload a real contract">
+            <p className="text-ink-2">
+              This is a public demo. Use the sample files or made-up text.
+            </p>
+          </Notice>
+        )}
         <ErrorNotice error={upload.error} />
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>

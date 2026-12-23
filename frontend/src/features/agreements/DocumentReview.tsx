@@ -26,7 +26,7 @@ interface DocumentReviewProps {
 
 export function DocumentReview({ detail, documentId, capabilities, onClose }: DocumentReviewProps) {
   const document = useDocument(detail.id, documentId);
-  if (document.error) {
+  if (document.error && !document.data) {
     return (
       <main className="mx-auto w-full max-w-xl p-6">
         <ErrorNotice

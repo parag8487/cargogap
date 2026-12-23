@@ -5,7 +5,13 @@ import type { Agreement, Applicability, Role, TermField } from "../../api/schema
 import { cx } from "../../lib/cx";
 import { formatHours, formatRate } from "../../lib/format";
 import { APPLICABILITY_LABELS, ORIGIN_LABELS, ROLE_LABELS } from "../../lib/labels";
-import { describeStartRule, mismatchedRows, summarise, type ComparedRow } from "./comparison";
+import {
+  competingVersions,
+  describeStartRule,
+  mismatchedRows,
+  summarise,
+  type ComparedRow,
+} from "./comparison";
 import type { Selection } from "./EvidencePanel";
 
 interface MatrixRow {
@@ -175,7 +181,13 @@ function TermCell({ row, agreement, mismatch, selected, onSelect }: TermCellProp
     );
   }
   const value = row.render(agreement);
-  if (value === null) return <td className="px-2.5 py-2 text-warn">Not reviewed</td>;
+  if (value === null) {
+    return (
+      <td className="px-2.5 py-2 text-warn">
+        {competingVersions(agreement).length > 0 ? "Versions conflict" : "Not reviewed"}
+      </td>
+    );
+  }
   const evidence = agreement.operative[row.field]?.evidence;
 
   return (
@@ -206,19 +218,18 @@ function TermCell({ row, agreement, mismatch, selected, onSelect }: TermCellProp
 }
 
 function VersionsInForce({ agreement }: { agreement: Agreement }) {
+  const competing = competingVersions(agreement);
   const inForce = agreement.documents.filter((document) => document.operative);
   const waiting = agreement.documents.filter((document) => document.status === "draft");
   return (
     <>
-      {inForce.length === 0 ? (
-        <p className="text-warn">None accepted</p>
-      ) : (
-        inForce.map((document) => (
-          <p key={document.id} className="font-medium">
-            {document.label}
-          </p>
-        ))
-      )}
+      {competing.length > 0 && <p className="text-warn">Several accepted versions conflict</p>}
+      {inForce.length === 0 && competing.length === 0 && <p className="text-warn">None accepted</p>}
+      {(competing.length > 0 ? competing : inForce).map((document) => (
+        <p key={document.id} className="font-medium">
+          {document.label}
+        </p>
+      ))}
       {waiting.map((document) => (
         <p key={document.id} className="text-xs text-warn">
           {document.label}: not accepted
@@ -230,7 +241,13 @@ function VersionsInForce({ agreement }: { agreement: Agreement }) {
 
 function EvidenceStatus({ agreement }: { agreement: Agreement }) {
   const terms = Object.values(agreement.operative);
-  if (terms.length === 0) return <p className="text-warn">No reviewed terms</p>;
+  if (terms.length === 0) {
+    return (
+      <p className="text-warn">
+        {competingVersions(agreement).length > 0 ? "Versions conflict" : "No reviewed terms"}
+      </p>
+    );
+  }
   const cited = terms.filter((term) => term.evidence !== null);
   const origins = new Set(cited.map((term) => term.evidence?.origin));
   const [only] = origins;

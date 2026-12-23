@@ -1,10 +1,10 @@
-import { Crosshair, Quote as QuoteIcon } from "lucide-react";
+import { Crosshair, Quote as QuoteIcon, TriangleAlert } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type SubmitEvent } from "react";
 
 import { ApiError } from "../../api/client";
 import { useReviewTerms } from "../../api/queries";
-import type { CaseDetail, DocumentDetail, Snapshot, Span, TermField } from "../../api/schema";
+import type { CaseDetail, DocumentDetail, Span, TermField } from "../../api/schema";
 import { termFieldSchema } from "../../api/schema";
 import { Button } from "../../components/Button";
 import { SelectField, TextAreaField, TextField } from "../../components/fields";
@@ -13,32 +13,14 @@ import { APPLICABILITY_LABELS, FIELD_LABELS, START_RULE_LABELS } from "../../lib
 import type { Picking } from "./DocumentReview";
 import { FlagList } from "./FlagList";
 import { visibleFields, type Draft } from "./term-fields";
-
-function valuesOf(snapshot: Snapshot | null): Draft {
-  const draft: Draft = {};
-  for (const field of termFieldSchema.options) {
-    const value = snapshot?.values[field];
-    if (value != null) draft[field] = value.replace(/^(\d+)\.00$/, "$1");
-  }
-  return draft;
-}
-
-function citationsOf(snapshot: Snapshot | null): Draft {
-  const draft: Draft = {};
-  for (const field of termFieldSchema.options) {
-    const evidence = snapshot?.evidence[field];
-    if (evidence) draft[field] = evidence.span_id;
-  }
-  return draft;
-}
-
-/** What the reviewer typed, kept so that leaving the document does not lose it. */
-interface Unsaved {
-  values: Draft;
-  citations: Draft;
-  rationale: string;
-  dismissals: Record<string, string>;
-}
+import {
+  citationsOf,
+  isChanged,
+  sourceOf,
+  termsDraftKey,
+  valuesOf,
+  type Unsaved,
+} from "./terms-draft";
 
 interface TermsFormProps {
   detail: CaseDetail;
@@ -50,10 +32,10 @@ interface TermsFormProps {
 
 export function TermsForm({ detail, document, readOnly, onShow, onPick }: TermsFormProps) {
   const review = useReviewTerms(detail.id);
-  const source = document.candidate ?? document.approved;
-  const sourceId = source?.id ?? "blank";
+  const source = sourceOf(document);
   const cache = useQueryClient();
-  const [unsaved] = useState(() => cache.getQueryData<Unsaved>(["draft", document.id, sourceId]));
+  const [draftKey] = useState(() => termsDraftKey(document));
+  const [unsaved] = useState(() => cache.getQueryData<Unsaved>(draftKey));
   const [values, setValues] = useState<Draft>(() => unsaved?.values ?? valuesOf(source));
   const [citations, setCitations] = useState<Draft>(
     () => unsaved?.citations ?? citationsOf(source),
@@ -61,13 +43,8 @@ export function TermsForm({ detail, document, readOnly, onShow, onPick }: TermsF
   const [rationale, setRationale] = useState(unsaved?.rationale ?? "");
   const [dismissals, setDismissals] = useState(unsaved?.dismissals ?? {});
   useEffect(() => {
-    cache.setQueryData<Unsaved>(["draft", document.id, sourceId], {
-      values,
-      citations,
-      rationale,
-      dismissals,
-    });
-  }, [cache, document.id, sourceId, values, citations, rationale, dismissals]);
+    cache.setQueryData<Unsaved>(draftKey, { values, citations, rationale, dismissals });
+  }, [cache, draftKey, values, citations, rationale, dismissals]);
 
   const starting = valuesOf(source);
   const fields = visibleFields(document.role, values, starting);
@@ -131,6 +108,10 @@ export function TermsForm({ detail, document, readOnly, onShow, onPick }: TermsF
             value={values[field] ?? ""}
             span={document.spans.find((span) => span.id === citations[field])}
             changed={source !== null && byHand.includes(field)}
+            doubtful={
+              source?.evidence[field]?.value_in_text === false &&
+              !isChanged(source, { values, citations }, field)
+            }
             error={problems.find((problem) => problem.field === field)?.message}
             onValue={(value) => {
               setValues({ ...values, [field]: value });
@@ -197,14 +178,32 @@ interface TermRowProps {
   value: string;
   span: Span | undefined;
   changed: boolean;
+  /** The proposed value cannot be seen in the paragraph proposed for it. */
+  doubtful: boolean;
   error: string | undefined;
   onValue: (value: string) => void;
   onShow: (spanId: string) => void;
   onPick: () => void;
 }
 
-function TermRow({ field, value, span, changed, error, onValue, onShow, onPick }: TermRowProps) {
+function TermRow({
+  field,
+  value,
+  span,
+  changed,
+  doubtful,
+  error,
+  onValue,
+  onShow,
+  onPick,
+}: TermRowProps) {
   const label = `${FIELD_LABELS[field]}${changed ? ", changed" : ""}`;
+  const warning = doubtful && (
+    <span className="flex gap-1.5 text-warn">
+      <TriangleAlert aria-hidden className="mt-0.5 size-3 shrink-0" />
+      The value does not appear in the cited paragraph. Check the value and the citation.
+    </span>
+  );
   return (
     <div>
       {field === "applicability" || field === "start_rule" ? (
@@ -212,6 +211,7 @@ function TermRow({ field, value, span, changed, error, onValue, onShow, onPick }
           label={label}
           value={value}
           error={error}
+          hint={warning}
           onChange={(event) => {
             onValue(event.target.value);
           }}
@@ -230,6 +230,7 @@ function TermRow({ field, value, span, changed, error, onValue, onShow, onPick }
           label={label}
           value={value}
           error={error}
+          hint={warning}
           inputMode={/hours|rate/.test(field) ? "decimal" : "text"}
           placeholder="Not stated"
           onChange={(event) => {

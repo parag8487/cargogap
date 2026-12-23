@@ -33,7 +33,13 @@ export function mismatchedRows(charter: Agreement, sale: Agreement): Set<Compare
   if (left.applicability?.value !== "applicable" || right.applicability?.value !== "applicable") {
     return rows;
   }
-  if (differs(left.daily_rate?.value, right.daily_rate?.value)) rows.add("rate");
+  // The same number in another currency is another rate.
+  if (
+    differs(left.daily_rate?.value, right.daily_rate?.value) ||
+    (left.currency && right.currency && left.currency.value !== right.currency.value)
+  ) {
+    rows.add("rate");
+  }
   if (differs(left.allowed_hours?.value, right.allowed_hours?.value)) rows.add("time");
   const leftDelays = delays(left);
   const rightDelays = delays(right);
@@ -47,6 +53,19 @@ export function mismatchedRows(charter: Agreement, sale: Agreement): Set<Compare
   return rows;
 }
 
+/**
+ * Accepted versions of one agreement of which none replaces the other. None of them is in force
+ * until a reviewer decides, which is not the same as nobody having accepted or read one.
+ */
+export function competingVersions({ documents }: Agreement): Agreement["documents"] {
+  const accepted = documents.filter((document) => document.status === "accepted");
+  const replaced = new Set(accepted.map((document) => document.supersedes_id));
+  const live = accepted.filter(
+    (document) => document.kind === "agreement" && !replaced.has(document.id),
+  );
+  return live.length > 1 ? live : [];
+}
+
 /** Say what the comparison shows. "No difference" is only claimed when every term was reviewed. */
 export function summarise(charter: Agreement, sale: Agreement): string {
   if (sale.operative.applicability?.value === "not_applicable") {
@@ -54,6 +73,10 @@ export function summarise(charter: Agreement, sale: Agreement): string {
   }
   if (mismatchedRows(charter, sale).size > 0) {
     return "Marked terms differ between the charter and the sale. Select a term to see its evidence.";
+  }
+  const unclear = [charter, sale].find((agreement) => competingVersions(agreement).length > 0);
+  if (unclear) {
+    return `Several accepted versions of the ${unclear.role} agreement conflict, so it cannot be compared yet.`;
   }
   if (!isComparable(charter.operative) || !isComparable(sale.operative)) {
     return "Some charter or sale terms have not been reviewed, so they cannot be compared yet.";
@@ -65,6 +88,7 @@ function isComparable(terms: Operative): boolean {
   return Boolean(
     terms.applicability?.value === "applicable" &&
     terms.daily_rate &&
+    terms.currency &&
     terms.allowed_hours &&
     delays(terms),
   );

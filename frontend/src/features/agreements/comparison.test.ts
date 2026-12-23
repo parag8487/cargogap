@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { Agreement, OperativeTerm, Role, TermField } from "../../api/schema";
-import { describeStartRule, mismatchedRows, summarise } from "./comparison";
+import { agreementDocument, uuid } from "../../test-tools";
+import { competingVersions, describeStartRule, mismatchedRows, summarise } from "./comparison";
 
 const DOCUMENT = "7f1f1c0e-0000-4000-8000-000000000001";
 
@@ -51,6 +52,12 @@ describe("mismatchedRows", () => {
     expect(mismatchedRows(agreement("charter", CHARTER), sale)).toEqual(new Set(["rate", "time"]));
   });
 
+  it("marks the rate when the same number is in another currency", () => {
+    const sale = agreement("sale", { ...CHARTER, currency: "EUR" });
+
+    expect(mismatchedRows(agreement("charter", CHARTER), sale)).toEqual(new Set(["rate"]));
+  });
+
   it("does not call an unreviewed or inapplicable side a mismatch", () => {
     const charter = agreement("charter", CHARTER);
 
@@ -86,6 +93,23 @@ describe("summarise", () => {
     expect(summarise(charter, agreement("sale", {}))).toMatch(/not been reviewed/);
     const partial = agreement("sale", { ...CHARTER, start_rule: "idd_conditional" });
     expect(summarise(charter, partial)).toMatch(/not been reviewed/);
+    const unpriced = agreement("sale", CHARTER);
+    delete unpriced.operative.currency;
+    expect(summarise(charter, unpriced)).toMatch(/not been reviewed/);
+  });
+
+  it("does not call another currency equal", () => {
+    expect(summarise(charter, agreement("sale", { ...CHARTER, currency: "EUR" }))).toMatch(
+      /^Marked terms differ/,
+    );
+  });
+
+  it("says that versions conflict instead of calling them unreviewed", () => {
+    const sale = { ...agreement("sale", {}), documents: twoAccepted() };
+
+    expect(summarise(charter, sale)).toBe(
+      "Several accepted versions of the sale agreement conflict, so it cannot be compared yet.",
+    );
   });
 
   it("separates different, equal and inapplicable terms", () => {
@@ -94,5 +118,32 @@ describe("summarise", () => {
     expect(summarise(charter, agreement("sale", { applicability: "not_applicable" }))).toMatch(
       /gives no discharge demurrage recovery/,
     );
+  });
+});
+
+const twoAccepted = () => [
+  agreementDocument({ operative: false }),
+  agreementDocument({ id: uuid(11), version_no: 2, operative: false }),
+];
+
+describe("competingVersions", () => {
+  const among = (documents: Agreement["documents"]) =>
+    competingVersions({ ...agreement("sale", {}), documents }).map(
+      (document) => document.version_no,
+    );
+
+  it("finds accepted versions that nobody ranked", () => {
+    expect(among(twoAccepted())).toEqual([1, 2]);
+  });
+
+  it("does not count a replaced, rejected or undecided version, or an amendment", () => {
+    const base = agreementDocument();
+    const other = { id: uuid(11), version_no: 2 };
+
+    expect(among([base, agreementDocument({ ...other, supersedes_id: base.id })])).toEqual([]);
+    expect(among([base, agreementDocument({ ...other, status: "rejected" })])).toEqual([]);
+    expect(among([base, agreementDocument({ ...other, status: "draft" })])).toEqual([]);
+    expect(among([base, agreementDocument({ ...other, kind: "amendment" })])).toEqual([]);
+    expect(among([])).toEqual([]);
   });
 });

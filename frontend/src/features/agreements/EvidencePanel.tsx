@@ -21,6 +21,7 @@ import {
   ROLE_LABELS,
   START_RULE_LABELS,
 } from "../../lib/labels";
+import { competingVersions } from "./comparison";
 import { PageView } from "./PageView";
 
 export interface Selection {
@@ -50,8 +51,9 @@ export function EvidencePanel({ detail, selection, onDocument }: EvidencePanelPr
           {ROLE_LABELS[selection.role]}: {FIELD_LABELS[selection.field].toLowerCase()}
         </h2>
         <p className="mt-1 text-ink-2">
-          There is no reviewed value yet. Upload the agreement and approve its terms, then the
-          supporting paragraph appears here.
+          {agreement && competingVersions(agreement).length > 0
+            ? "Several accepted versions conflict, so no value is in force. Settle which one applies, then the supporting paragraph appears here."
+            : "There is no reviewed value yet. Upload the agreement and approve its terms, then the supporting paragraph appears here."}
         </p>
       </div>
     );
