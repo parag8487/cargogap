@@ -1,11 +1,10 @@
-import { ChevronRight, Download } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 
 import { useAudit, useHistory } from "../../api/queries";
 import type { Assessment, CaseDetail } from "../../api/schema";
-import { Button } from "../../components/Button";
+import { DownloadButton } from "../../components/DownloadButton";
 import { ErrorNotice } from "../../components/Notice";
 import { Tag } from "../../components/Tag";
-import { saveFile } from "../../lib/save-file";
 import { formatAmount, formatMoment } from "../../lib/format";
 
 export function HistoryPanel({ detail }: { detail: CaseDetail }) {
@@ -82,24 +81,18 @@ function ResultItem({ caseId, run }: { caseId: string; run: Assessment }) {
             </>
           )}
         </dl>
-        <p className="mt-1 flex gap-1 border-l border-line pl-1.5">
+        <div className="mt-1 flex gap-1 border-l border-line pl-1.5">
           {(["csv", "json"] as const).map((format) => (
-            <Button
+            <DownloadButton
               key={format}
-              tone="quiet"
-              icon={Download}
-              onClick={() =>
-                void saveFile(
-                  `/cases/${caseId}/assessments/${run.id}/export?format=${format}`,
-                  `cargogap-result-${run.run_no}.${format}`,
-                )
-              }
+              path={`/cases/${caseId}/assessments/${run.id}/export?format=${format}`}
+              filename={`cargogap-result-${run.run_no}.${format}`}
             >
               {format.toUpperCase()}
               <span className="sr-only"> of result {run.run_no}</span>
-            </Button>
+            </DownloadButton>
           ))}
-        </p>
+        </div>
       </details>
     </li>
   );
