@@ -178,8 +178,8 @@ function EventTable({ set }: { set: EventSet }) {
               <td className="py-1.5 pr-3">
                 <span className="whitespace-nowrap">{formatMoment(event.occurred_at)}</span>
                 <span className="block text-xs text-ink-3 sm:hidden">
-                  Recorded as {event.original_text}
-                  {event.remark && `. ${event.remark}`}
+                  <span className="whitespace-nowrap">As {event.original_text}</span>
+                  {event.remark && <span className="block">{event.remark}</span>}
                 </span>
               </td>
               <td className="py-1.5 pr-3 whitespace-nowrap">
