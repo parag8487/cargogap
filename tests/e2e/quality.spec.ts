@@ -39,27 +39,31 @@ const SCREENS: { name: string; open: (page: Page) => Promise<void> }[] = [
 ];
 
 for (const screen of SCREENS) {
-  test(`${screen.name}: no accessibility violations or console errors`, async ({ page }) => {
-    const problems: string[] = [];
-    page.on("console", (message) => {
-      if (message.type() === "error" || message.type() === "warning") problems.push(message.text());
+  for (const width of [1440, 390]) {
+    test(`${screen.name}: accessible at ${width}px with a quiet console`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      const problems: string[] = [];
+      page.on("console", (message) => {
+        if (message.type() === "error" || message.type() === "warning")
+          problems.push(message.text());
+      });
+      page.on("pageerror", (error) => problems.push(error.message));
+      await openFreshSample(page);
+      await screen.open(page);
+
+      const results = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+
+      expect(
+        results.violations.map((violation) => ({
+          rule: violation.id,
+          nodes: violation.nodes.map((node) => node.target.join(" ")),
+        })),
+      ).toEqual([]);
+      expect(problems).toEqual([]);
     });
-    page.on("pageerror", (error) => problems.push(error.message));
-    await openFreshSample(page);
-    await screen.open(page);
-
-    const results = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
-      .analyze();
-
-    expect(
-      results.violations.map((violation) => ({
-        rule: violation.id,
-        nodes: violation.nodes.map((node) => node.target.join(" ")),
-      })),
-    ).toEqual([]);
-    expect(problems).toEqual([]);
-  });
+  }
 
   for (const width of [320, 390, 768]) {
     test(`${screen.name}: fits ${width}px without page scroll`, async ({ page }) => {
@@ -97,4 +101,47 @@ test("the main views can be reached and changed by keyboard", async ({ page }) =
 
   await page.getByRole("button", { name: /Sale, clock not started/ }).focus();
   await expect(page.getByRole("tooltip")).toContainText("T+0 h to T+36 h");
+});
+
+test("a page that is still loading says so inside the visible area", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/pages/*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openFreshSample(page);
+
+  const viewer = page.getByRole("region", { name: "Sales agreement v1, page 1" });
+  await viewer.scrollIntoViewIfNeeded();
+  await expect(viewer.getByText("Loading page 1")).toBeInViewport({ ratio: 1 });
+
+  release();
+  await expect(viewer.getByRole("img", { name: /^Page 1/ })).toBeVisible();
+  await expect.poll(() => viewer.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+});
+
+test("the document stays where the reviewer scrolled it until a citation is chosen", async ({
+  page,
+}) => {
+  await openFreshSample(page);
+  await page.getByRole("button", { name: "Open Sales agreement v1 to correct it" }).click();
+  const viewer = page.getByRole("region", { name: "Sales agreement v1, page 1" });
+  await expect(viewer.getByRole("img", { name: /^Page 1/ })).toBeVisible();
+  const position = () => viewer.evaluate((element) => element.scrollTop);
+  const citation = page.getByRole("button", { name: /p1\.19/ }).first();
+
+  await citation.click();
+  await expect.poll(position).toBeGreaterThan(0);
+  await viewer.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await page.getByRole("button", { name: /evidence for Allowed time/ }).click();
+  await expect(page.getByText("Choose the paragraph that states the allowed time.")).toBeVisible();
+  expect(await position()).toBe(0);
+
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await citation.click();
+  await expect.poll(position).toBeGreaterThan(0);
 });
