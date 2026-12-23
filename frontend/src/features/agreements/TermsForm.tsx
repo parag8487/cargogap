@@ -1,5 +1,6 @@
 import { Crosshair, Quote as QuoteIcon } from "lucide-react";
-import { useState, type SubmitEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState, type SubmitEvent } from "react";
 
 import { ApiError } from "../../api/client";
 import { useReviewTerms } from "../../api/queries";
@@ -31,6 +32,14 @@ function citationsOf(snapshot: Snapshot | null): Draft {
   return draft;
 }
 
+/** What the reviewer typed, kept so that leaving the document does not lose it. */
+interface Unsaved {
+  values: Draft;
+  citations: Draft;
+  rationale: string;
+  dismissals: Record<string, string>;
+}
+
 interface TermsFormProps {
   detail: CaseDetail;
   document: DocumentDetail;
@@ -42,10 +51,23 @@ interface TermsFormProps {
 export function TermsForm({ detail, document, readOnly, onShow, onPick }: TermsFormProps) {
   const review = useReviewTerms(detail.id);
   const source = document.candidate ?? document.approved;
-  const [values, setValues] = useState<Draft>(() => valuesOf(source));
-  const [citations, setCitations] = useState<Draft>(() => citationsOf(source));
-  const [rationale, setRationale] = useState("");
-  const [dismissals, setDismissals] = useState<Record<string, string>>({});
+  const sourceId = source?.id ?? "blank";
+  const cache = useQueryClient();
+  const [unsaved] = useState(() => cache.getQueryData<Unsaved>(["draft", document.id, sourceId]));
+  const [values, setValues] = useState<Draft>(() => unsaved?.values ?? valuesOf(source));
+  const [citations, setCitations] = useState<Draft>(
+    () => unsaved?.citations ?? citationsOf(source),
+  );
+  const [rationale, setRationale] = useState(unsaved?.rationale ?? "");
+  const [dismissals, setDismissals] = useState(unsaved?.dismissals ?? {});
+  useEffect(() => {
+    cache.setQueryData<Unsaved>(["draft", document.id, sourceId], {
+      values,
+      citations,
+      rationale,
+      dismissals,
+    });
+  }, [cache, document.id, sourceId, values, citations, rationale, dismissals]);
 
   const starting = valuesOf(source);
   const fields = visibleFields(document.role, values, starting);
