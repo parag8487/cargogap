@@ -116,3 +116,13 @@ def test_a_huge_body_is_refused_before_it_is_read(sample: CaseClient) -> None:
 
     assert declared.status_code == 413
     assert undeclared.status_code == 411
+
+
+def test_another_site_may_ask_whether_the_server_is_awake_and_nothing_else(
+    client: TestClient,
+) -> None:
+    origin = {"Origin": "https://elsewhere.example"}
+
+    assert client.get("/api/health", headers=origin).headers["access-control-allow-origin"] == "*"
+    for path in ("/api/cases", "/api/capabilities"):
+        assert "access-control-allow-origin" not in client.get(path, headers=origin).headers

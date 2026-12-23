@@ -84,8 +84,10 @@ def _budget(settings: Settings) -> extraction.ModelBudget:
 
 
 @router.get("/health", tags=[SYSTEM])
-def health(session: SessionDep) -> Health:
+def health(session: SessionDep, response: Response) -> Health:
     session.execute(text("SELECT 1"))
+    # The front page is on another host, and has to see whether a sleeping demo has woken up.
+    response.headers["Access-Control-Allow-Origin"] = "*"
     return Health(status="ok", database="ok", rule_version=RULE_VERSION)
 
 
