@@ -4,7 +4,7 @@
 
 CargoGap compares the discharge demurrage terms in one oil cargo's purchase agreement, charterparty and sale agreement. It shows how much charter demurrage the sale would not recover, which clause causes the difference, and what is still missing before anyone should rely on the figure.
 
-**[Open the live demo](https://cargogap-production.up.railway.app)**. It needs no account, and a short tour explains the screen. The free host puts the server to sleep after ten quiet minutes, so the first page can then take about 20 seconds. Or follow the [90-second demo](#90-second-demo).
+**[Open the live demo](https://parag8487.github.io/cargogap/)**. It needs no account, and a short tour explains the screen. The front page is always there. The application behind it sleeps when nobody visits and wakes up while you read, which can take about 20 seconds. Or follow the [90-second demo](#90-second-demo).
 
 In the sample cargo both contracts charge USD 20,000 a day, but their clocks start at different times:
 
@@ -153,7 +153,7 @@ npm run dev
 | Backend tests, real PostgreSQL | `uv run pytest -n 8` |
 | Reader benchmark | `uv run python -m evaluation.run --method pattern` |
 | Frontend | `npm run lint && npm run typecheck && npm test && npm run build` |
-| Browser tests on the built app | `cd tests/e2e && npm ci && npx playwright install --only-shell chromium && npm test` |
+| Browser tests on the built app | `npm run build:front --prefix frontend && cd tests/e2e && npm ci && npx playwright install --only-shell chromium && npm test` |
 | Rebuild fixtures | `uv run --project backend python -m fixtures.generate` from the root |
 
 ## Sources

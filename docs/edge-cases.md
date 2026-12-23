@@ -178,6 +178,7 @@ These tests replace the model with a scripted one, so that it can be made to fai
 | Situation | What the application does | Test |
 |---|---|---|
 | Somebody opens the demo for the first time | The introduction explains the problem with one worked example. Its figures are compared with what the server calculates | [guide](../tests/e2e/guide.spec.ts) |
+| The hosted demo is asleep when they arrive | The front page is on another host and opens at once. It wakes the demo, keeps an early click until the demo answers, and says so if it stays silent | [FrontPage](../frontend/src/front/FrontPage.test.tsx), [front](../tests/e2e/front.spec.ts) |
 | They want to start at once, or have seen the tour | Every step can be skipped, also with Escape. The tour starts by itself only once | [guide](../tests/e2e/guide.spec.ts), [App](../frontend/src/App.test.tsx) |
 | The window is as narrow as 320 pixels | Every step of the tour, with its buttons, fits inside it | [guide](../tests/e2e/guide.spec.ts) |
 | A visitor has no contract to upload | The sample brings a signed amendment, and one line names the next step until the gap is closed | [guide](../tests/e2e/guide.spec.ts) |
