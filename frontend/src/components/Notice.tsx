@@ -38,9 +38,23 @@ export function Notice({ tone, title, children, action, className }: NoticeProps
   );
 }
 
+/** Used-up allowances. Nothing is broken, so they are not shown as errors. */
+const LIMIT_TITLES: Partial<Record<string, string>> = {
+  model_rate_limited: "API key limit reached",
+  extraction_limit: "Hourly model limit reached",
+};
+
 /** Show a failed request, including which fields to fix. */
 export function ErrorNotice({ error, action }: { error: Error | null; action?: ReactNode }) {
   if (!error) return null;
+  const limit = error instanceof ApiError ? LIMIT_TITLES[error.code] : undefined;
+  if (limit) {
+    return (
+      <Notice tone="warn" title={limit} action={action}>
+        <p className="text-ink-2">{error.message}</p>
+      </Notice>
+    );
+  }
   const fields = error instanceof ApiError ? error.fields : [];
   return (
     <Notice tone="bad" title={error.message} action={action}>

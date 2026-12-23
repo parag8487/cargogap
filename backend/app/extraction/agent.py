@@ -227,9 +227,11 @@ def _provider_error(error: Exception) -> AppError:
             return ProviderError(
                 "model_auth_failed", "The model provider refused the configured key."
             )
-        case ModelHTTPError(status_code=429):
+        case ModelHTTPError(status_code=402 | 429):
             return ProviderError(
-                "model_rate_limited", "The model provider is limiting requests. Retry later."
+                "model_rate_limited",
+                "The model provider accepts no more requests from this server's API key for now. "
+                "Everything that does not need the model still works. Try the model again later.",
             )
         case ModelHTTPError(status_code=status) if 400 <= status < 500:
             return ProviderError(
