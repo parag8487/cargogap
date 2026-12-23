@@ -145,3 +145,21 @@ test("the document stays where the reviewer scrolled it until a citation is chos
   await citation.click();
   await expect.poll(position).toBeGreaterThan(0);
 });
+
+test("the cited paragraph stays in view when a phone is turned", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openFreshSample(page);
+  const viewer = page.getByRole("region", { name: "Sales agreement v1, page 1" });
+  await expect(viewer.getByRole("img", { name: /^Page 1/ })).toBeVisible();
+  const mark = viewer.getByTestId("cited-paragraph");
+  const offCentre = async () => {
+    const [frame, cited] = [await viewer.boundingBox(), await mark.boundingBox()];
+    if (!frame || !cited) return Infinity;
+    return Math.abs(cited.y + cited.height / 2 - (frame.y + frame.height / 2));
+  };
+  await expect.poll(offCentre).toBeLessThan(5);
+
+  await page.setViewportSize({ width: 844, height: 390 });
+
+  await expect.poll(offCentre).toBeLessThan(5);
+});

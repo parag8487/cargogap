@@ -4,6 +4,7 @@ import { usePageImage } from "../../api/queries";
 import type { Span } from "../../api/schema";
 import { ErrorNotice } from "../../components/Notice";
 import { cx } from "../../lib/cx";
+import { useWidth } from "../../lib/use-width";
 
 interface PageViewProps {
   caseId: string;
@@ -40,10 +41,11 @@ export function PageView({
   const onPage = spans.filter((span) => span.page === page);
   const target = onPage.find((span) => span.id === highlight);
 
-  // Only a new target or request scrolls the page. Otherwise it stays where the reviewer left it.
+  const width = useWidth(frame);
+  // Only a new target, request or page size scrolls. Otherwise it stays where the reviewer left it.
   useEffect(() => {
     centre(frame.current, target);
-  }, [target, request]);
+  }, [target, request, width]);
 
   if (image.error) return <ErrorNotice error={image.error} />;
   return (
@@ -102,6 +104,7 @@ export function PageView({
                 <span
                   key={span.id}
                   aria-hidden
+                  data-testid="cited-paragraph"
                   style={box}
                   className="absolute rounded-[2px] border border-accent bg-accent-mid/60 mix-blend-multiply"
                 />
